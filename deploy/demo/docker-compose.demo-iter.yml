@@ -1,0 +1,218 @@
+# ─── WhiteHelmet AI Design Analysis — Demo (iteration mode) ─────────────
+#
+# Same stack as demo-prod, but the FE runs `next dev` against a bind-
+# mounted source tree so edits picked up via `git pull` on the box hot-
+# reload in the browser. Use this WHILE iterating tonight + tomorrow
+# morning. Switch to demo-prod ~30 min before the actual demo.
+#
+# Switching:
+#   docker compose -f docker-compose.demo-prod.yml up -d --build
+# (will rebuild the standalone FE bundle and cut over)
+# ────────────────────────────────────────────────────────────────────────
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: whitehelmet
+      POSTGRES_USER: whitehelmet
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U whitehelmet -d whitehelmet"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      DISABLE_DOCLING: "1"
+      DATABASE_URL: postgresql+psycopg://whitehelmet:${DB_PASSWORD}@postgres:5432/whitehelmet
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORAGE_ROOT: /data/storage
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_COOKIE_SECURE: "true"
+      AUTH_COOKIE_NAME: wh_session
+      LLM_PROVIDER: anthropic
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: claude-sonnet-4-6
+      ANTHROPIC_SYNTHESIS_MODEL: claude-sonnet-4-6
+      ANTHROPIC_INGESTION_MODEL: claude-sonnet-4-6
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      VISION_EXTRACTOR_MODEL_CHEAP: gemini-2.5-flash
+      VISION_EXTRACTOR_MODEL_PREMIUM: gemini-2.5-pro
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_PROVIDER: openai
+      OPENAI_EMBEDDING_MODEL: text-embedding-3-large
+      OPENAI_EMBEDDING_DIMENSIONS: "1536"
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ADDRESSING_STYLE: path
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS:-WhiteHelmet AI <noreply@${DOMAIN}>}
+      PUBLIC_APP_URL: https://${DOMAIN}
+      SENTRY_ENVIRONMENT: demo
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  worker:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "app.worker"]
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      DISABLE_DOCLING: "1"
+      DATABASE_URL: postgresql+psycopg://whitehelmet:${DB_PASSWORD}@postgres:5432/whitehelmet
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORAGE_ROOT: /data/storage
+      WORKER_MIN_PRIORITY: "0"
+      LLM_PROVIDER: anthropic
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: claude-sonnet-4-6
+      ANTHROPIC_SYNTHESIS_MODEL: claude-sonnet-4-6
+      ANTHROPIC_INGESTION_MODEL: claude-sonnet-4-6
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      VISION_EXTRACTOR_MODEL_CHEAP: gemini-2.5-flash
+      VISION_EXTRACTOR_MODEL_PREMIUM: gemini-2.5-pro
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_PROVIDER: openai
+      OPENAI_EMBEDDING_MODEL: text-embedding-3-large
+      OPENAI_EMBEDDING_DIMENSIONS: "1536"
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ADDRESSING_STYLE: path
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      api:
+        condition: service_started
+
+  worker-fast:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "app.worker"]
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      DISABLE_DOCLING: "1"
+      DATABASE_URL: postgresql+psycopg://whitehelmet:${DB_PASSWORD}@postgres:5432/whitehelmet
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORAGE_ROOT: /data/storage
+      WORKER_MIN_PRIORITY: "5"
+      LLM_PROVIDER: anthropic
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: claude-sonnet-4-6
+      ANTHROPIC_SYNTHESIS_MODEL: claude-sonnet-4-6
+      ANTHROPIC_INGESTION_MODEL: claude-sonnet-4-6
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      VISION_EXTRACTOR_MODEL_CHEAP: gemini-2.5-flash
+      VISION_EXTRACTOR_MODEL_PREMIUM: gemini-2.5-pro
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_PROVIDER: openai
+      OPENAI_EMBEDDING_MODEL: text-embedding-3-large
+      OPENAI_EMBEDDING_DIMENSIONS: "1536"
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ADDRESSING_STYLE: path
+    volumes:
+      - storage:/data/storage
+    depends_on:
+      api:
+        condition: service_started
+
+  # FE in dev mode against bind-mounted source. `git pull` on the box
+  # picks up FE changes within seconds via Next's HMR. Cookies still
+  # work because Caddy presents the same hostname; the FE just talks
+  # to api via the Next proxy.
+  web:
+    restart: unless-stopped
+    image: node:20-alpine
+    working_dir: /app
+    command: sh -c "npm install --no-audit --no-fund && npx next dev -p 3000 -H 0.0.0.0"
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ""
+      INTERNAL_API_URL: http://api:8000
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    volumes:
+      - ../../apps/web/src:/app/src
+      - ../../apps/web/public:/app/public
+      - ../../apps/web/package.json:/app/package.json
+      - ../../apps/web/package-lock.json:/app/package-lock.json
+      - ../../apps/web/next.config.js:/app/next.config.js
+      - ../../apps/web/tailwind.config.ts:/app/tailwind.config.ts
+      - ../../apps/web/postcss.config.js:/app/postcss.config.js
+      - ../../apps/web/tsconfig.json:/app/tsconfig.json
+      - web_node_modules:/app/node_modules
+      - web_next_cache:/app/.next
+    depends_on:
+      - api
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
+
+volumes:
+  pgdata:
+  storage:
+  caddy_data:
+  caddy_config:
+  web_node_modules:
+  web_next_cache:
+
+networks:
+  default:
+    name: whitehelmet-demo

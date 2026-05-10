@@ -1,0 +1,42 @@
+# ── WhiteHelmet fast lane worker — priority ≥ 5 only ──────────────────
+# Reserved for foreground user-initiated work (submission file extract,
+# review execution). Keeps a slot free for "Launch review" even when KB
+# ingestion has the mixed-mode pool saturated.
+#
+# Provision:
+#   fly launch --no-deploy --config fly/worker-fast/fly.toml --name whitehelmet-worker-fast
+#   fly postgres attach whitehelmet-pg --app whitehelmet-worker-fast
+#   fly secrets set --app whitehelmet-worker-fast @../secrets.template
+#
+# ──────────────────────────────────────────────────────────────────────
+
+app = "wh-bm-worker-fast"
+primary_region = "fra"
+
+[build]
+  dockerfile = "../../apps/api/Dockerfile"
+
+[env]
+  WORKER_MIN_PRIORITY = "5"
+  DISABLE_DOCLING = "1"
+  MALLOC_ARENA_MAX = "2"
+  OMP_NUM_THREADS = "1"
+  PYTHONUNBUFFERED = "1"
+  STORAGE_BACKEND = "s3"
+  S3_REGION = "auto"
+  S3_ADDRESSING_STYLE = "path"
+  EMBEDDING_PROVIDER = "openai"
+  OPENAI_EMBEDDING_MODEL = "text-embedding-3-large"
+  OPENAI_EMBEDDING_DIMENSIONS = "1536"
+  EMBEDDING_BATCH_SIZE = "64"
+  ANTHROPIC_MODEL = "claude-opus-4-7"
+  ANTHROPIC_SYNTHESIS_MODEL = "claude-sonnet-4-5"
+  ANTHROPIC_INGESTION_MODEL = "claude-haiku-4-5-20251001"
+  SENTRY_ENVIRONMENT = "production"
+
+[processes]
+  worker = "python -m app.worker"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"

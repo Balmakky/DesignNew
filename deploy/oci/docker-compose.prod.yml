@@ -1,0 +1,198 @@
+# ── Production-shaped docker-compose ────────────────────────────────────
+#
+# Use this on a single OCI Container Instance / Compute VM as the most
+# direct path to running, OR as a reference when writing OKE
+# (Kubernetes) manifests.
+#
+# Differences from the dev compose at the repo root:
+#
+#   - No built-in postgres / redis containers. Both are external
+#     managed services in production.
+#   - All connection strings + secrets come from env / OCI Vault.
+#     Nothing is hardcoded.
+#   - `STORAGE_BACKEND=s3` — uses OCI Object Storage via S3 compat
+#     instead of a host-mount.
+#   - `web` builds with `INTERNAL_API_URL` baked in via build arg
+#     (Next.js evaluates it at build time, not runtime).
+#   - No source bind-mounts. Production runs the built image only.
+#
+# Required env (set on the host or via OCI Vault → injected to compose):
+#   See deploy/oci/ENV_REFERENCE.md for the full list.
+#
+# Run from the repo root:
+#   docker compose -f deploy/oci/docker-compose.prod.yml up -d
+#
+# First boot will run `python scripts/upgrade_db.py` automatically via
+# the api container's entrypoint command — it bootstraps a fresh DB
+# (create_all + alembic stamp head) or runs `alembic upgrade head`
+# on an existing one.
+# ─────────────────────────────────────────────────────────────────────────
+
+services:
+  api:
+    image: ${IMAGE_REGISTRY:-ghcr.io/whitehelmet}/whitehelmet-api:${IMAGE_TAG:-latest}
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    # Run migrations, then start uvicorn. Bind on :: so both IPv4 and
+    # IPv6 work — some private networks (Fly's 6PN, OCI dual-stack
+    # subnets) only route IPv6 between containers.
+    command:
+      - sh
+      - -c
+      - |
+        python scripts/upgrade_db.py && \
+        exec uvicorn app.main:app --host :: --port 8000
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      AUTH_SECRET: ${AUTH_SECRET}
+      AUTH_COOKIE_SECURE: "true"
+      AUTH_SESSION_DAYS: "30"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-4-7}
+      ANTHROPIC_SYNTHESIS_MODEL: ${ANTHROPIC_SYNTHESIS_MODEL:-claude-sonnet-4-5}
+      ANTHROPIC_INGESTION_MODEL: ${ANTHROPIC_INGESTION_MODEL:-claude-haiku-4-5-20251001}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_PROVIDER: openai
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-large}
+      OPENAI_EMBEDDING_DIMENSIONS: "1536"
+      EMBEDDING_BATCH_SIZE: "64"
+      RETRIEVER_RRF_K: "60"
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ADDRESSING_STYLE: path
+      RESEND_API_KEY: ${RESEND_API_KEY}
+      EMAIL_FROM_ADDRESS: ${EMAIL_FROM_ADDRESS}
+      EMAIL_REPLY_TO: ${EMAIL_REPLY_TO:-}
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      PYTHONUNBUFFERED: "1"
+      DISABLE_DOCLING: ${DISABLE_DOCLING:-1}
+    ports:
+      - "8000:8000"   # behind the load balancer
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    image: ${IMAGE_REGISTRY:-ghcr.io/whitehelmet}/whitehelmet-api:${IMAGE_TAG:-latest}
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      WORKER_MIN_PRIORITY: "0"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-4-7}
+      ANTHROPIC_SYNTHESIS_MODEL: ${ANTHROPIC_SYNTHESIS_MODEL:-claude-sonnet-4-5}
+      ANTHROPIC_INGESTION_MODEL: ${ANTHROPIC_INGESTION_MODEL:-claude-haiku-4-5-20251001}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_PROVIDER: openai
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-large}
+      OPENAI_EMBEDDING_DIMENSIONS: "1536"
+      EMBEDDING_BATCH_SIZE: "64"
+      INGESTION_BATCH_SIZE: ${INGESTION_BATCH_SIZE:-10}
+      INGESTION_CONCURRENCY: ${INGESTION_CONCURRENCY:-6}
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ADDRESSING_STYLE: path
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      PYTHONUNBUFFERED: "1"
+      DISABLE_DOCLING: ${DISABLE_DOCLING:-1}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  worker-fast:
+    image: ${IMAGE_REGISTRY:-ghcr.io/whitehelmet}/whitehelmet-api:${IMAGE_TAG:-latest}
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      WORKER_MIN_PRIORITY: "5"
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-4-7}
+      ANTHROPIC_SYNTHESIS_MODEL: ${ANTHROPIC_SYNTHESIS_MODEL:-claude-sonnet-4-5}
+      ANTHROPIC_INGESTION_MODEL: ${ANTHROPIC_INGESTION_MODEL:-claude-haiku-4-5-20251001}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      EMBEDDING_PROVIDER: openai
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-large}
+      OPENAI_EMBEDDING_DIMENSIONS: "1536"
+      EMBEDDING_BATCH_SIZE: "64"
+      STORAGE_BACKEND: s3
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL}
+      S3_REGION: ${S3_REGION:-auto}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_ADDRESSING_STYLE: path
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-production}
+      PYTHONUNBUFFERED: "1"
+      DISABLE_DOCLING: ${DISABLE_DOCLING:-1}
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    image: ${IMAGE_REGISTRY:-ghcr.io/whitehelmet}/whitehelmet-web:${IMAGE_TAG:-latest}
+    build:
+      context: ../..
+      dockerfile: apps/web/Dockerfile
+      args:
+        # Baked into the Next.js routes manifest at build time.
+        # In a single-host compose deploy, "api" resolves via the
+        # default compose network. In OKE, set this to the api Service
+        # DNS name (e.g. http://api.whitehelmet.svc.cluster.local:8000).
+        INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:8000}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      NEXT_TELEMETRY_DISABLED: "1"
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      # Empty -> relative /api/* URLs proxied via the Next.js rewrites
+      # set up in apps/web/next.config.js. The browser hits the public
+      # origin; the rewrite forwards server-side over the private network.
+      NEXT_PUBLIC_API_BASE_URL: ""
+      INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:8000}
+    ports:
+      - "3000:3000"   # behind the load balancer
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+# Explicit network so service-name DNS (web → api) stays stable across
+# partial recreates / scaling.
+networks:
+  default:
+    name: whitehelmet_prod
+    driver: bridge

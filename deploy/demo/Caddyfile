@@ -1,0 +1,69 @@
+# ─── Caddy reverse proxy — auto-HTTPS via Let's Encrypt ─────────────────
+#
+# Caddy reads $DOMAIN from the environment and provisions a Let's
+# Encrypt cert for it on first request. Routes:
+#
+#   ${DOMAIN}/api/*  → api (FastAPI on :8000)
+#   ${DOMAIN}/*      → web (Next.js on :3000)
+#
+# Caddy's HTTP-01 challenge needs port 80 reachable from the internet
+# during issuance — make sure the VPS firewall allows 80 + 443 (the
+# RUNBOOK covers this).
+#
+# DuckDNS subdomains (e.g. whitehelmet-ai.duckdns.org) are publicly
+# verifiable, so HTTP-01 works without DNS provider plugins.
+# ────────────────────────────────────────────────────────────────────────
+
+{$DOMAIN} {
+	# All /api/* traffic goes to FastAPI. The path prefix is preserved
+	# (no rewrite) so the backend's existing route mounts still resolve.
+	handle_path /api/* {
+		reverse_proxy api:8000 {
+			# Preserve the original Host so cookies set on ${DOMAIN}
+			# match the request hostname. Without this the BE sees the
+			# upstream service hostname (api:8000) and either rejects
+			# or scopes cookies wrong.
+			header_up Host {host}
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	# Next.js handles everything else. The Next proxy forwards /api/*
+	# server-to-server to api:8000 internally, so cookies stay
+	# same-origin from the browser's POV.
+	handle {
+		reverse_proxy web:3000 {
+			header_up Host {host}
+			header_up X-Forwarded-Host {host}
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	# Sensible defaults for a public demo URL.
+	encode gzip zstd
+	header {
+		# Browsers stay on HTTPS for a year after first visit.
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# Block clickjacking via iframe embedding.
+		X-Frame-Options "DENY"
+		# Disable MIME-type sniffing.
+		X-Content-Type-Options "nosniff"
+		# Referrer policy — only send origin on cross-origin nav.
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Hide Caddy's version banner.
+		-Server
+	}
+
+	# Log to stdout so `docker compose logs caddy` shows traffic.
+	log {
+		output stdout
+		format console
+	}
+}
+
+# Healthcheck endpoint accessible without Host header (for VPS-level
+# monitoring / load balancers / your own poke).
+:80 {
+	respond /healthz "ok" 200
+}

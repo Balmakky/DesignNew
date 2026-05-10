@@ -1,0 +1,210 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: constructiq
+      POSTGRES_USER: constructiq
+      POSTGRES_PASSWORD: constructiq
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U constructiq -d constructiq"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+  api:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      # ── Workaround: glibc TLS allocation assertion in Docling/ONNX ──
+      # Docling's layout model (docling-layout-heron) loads onnxruntime
+      # + torch + libgomp in an order that trips an `ld.so` assertion
+      # in dl-tls.c on Docker Desktop with x86_64 images running under
+      # Rosetta/QEMU on Apple Silicon. The crash kills the worker mid-
+      # parse, restart policy brings it back up, it picks the same task
+      # and crashes again — infinite loop, 0 progress on classifications
+      # and ingestions. Forcing MALLOC_ARENA_MAX=2 mitigates the TLS
+      # arena race; OMP_NUM_THREADS=1 keeps libgomp from spawning the
+      # worker pool whose thread-local init is what trips dl-tls.
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      DISABLE_DOCLING: ${DISABLE_DOCLING:-1}
+      DATABASE_URL: postgresql+psycopg://constructiq:constructiq@postgres:5432/constructiq
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORAGE_ROOT: /data/storage
+      DEV_AUTH_EMAIL: admin@local.dev
+      DEV_AUTH_NAME: Local Admin
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_SYNTHESIS_MODEL: ${ANTHROPIC_SYNTHESIS_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_INGESTION_MODEL: ${ANTHROPIC_INGESTION_MODEL:-claude-sonnet-4-6}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
+      VISION_EXTRACTOR_MODEL_CHEAP: ${VISION_EXTRACTOR_MODEL_CHEAP:-gemini-2.5-flash}
+      VISION_EXTRACTOR_MODEL_PREMIUM: ${VISION_EXTRACTOR_MODEL_PREMIUM:-gemini-2.5-pro}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_INGESTION_MODEL: ${OPENAI_INGESTION_MODEL:-gpt-4.1-mini}
+      INGESTION_BATCH_SIZE: ${INGESTION_BATCH_SIZE:-6}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-large}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS:-1536}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-64}
+      RETRIEVER_RRF_K: ${RETRIEVER_RRF_K:-60}
+      RETRIEVER_LEXICAL_WEIGHT: ${RETRIEVER_LEXICAL_WEIGHT:-1.0}
+      RETRIEVER_VECTOR_WEIGHT: ${RETRIEVER_VECTOR_WEIGHT:-1.0}
+      RETRIEVER_CANDIDATE_LIMIT: ${RETRIEVER_CANDIDATE_LIMIT:-40}
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
+      RERANKER_TOP_K: ${RERANKER_TOP_K:-12}
+    volumes:
+      - ./storage:/data/storage
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  worker:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "app.worker"]
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      DISABLE_DOCLING: ${DISABLE_DOCLING:-1}
+      DATABASE_URL: postgresql+psycopg://constructiq:constructiq@postgres:5432/constructiq
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORAGE_ROOT: /data/storage
+      # Mixed-mode worker — picks any task. Scaled with --scale worker=N.
+      WORKER_MIN_PRIORITY: "0"
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_SYNTHESIS_MODEL: ${ANTHROPIC_SYNTHESIS_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_INGESTION_MODEL: ${ANTHROPIC_INGESTION_MODEL:-claude-sonnet-4-6}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
+      VISION_EXTRACTOR_MODEL_CHEAP: ${VISION_EXTRACTOR_MODEL_CHEAP:-gemini-2.5-flash}
+      VISION_EXTRACTOR_MODEL_PREMIUM: ${VISION_EXTRACTOR_MODEL_PREMIUM:-gemini-2.5-pro}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_INGESTION_MODEL: ${OPENAI_INGESTION_MODEL:-gpt-4.1-mini}
+      INGESTION_BATCH_SIZE: ${INGESTION_BATCH_SIZE:-6}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-large}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS:-1536}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-64}
+      RETRIEVER_RRF_K: ${RETRIEVER_RRF_K:-60}
+      RETRIEVER_LEXICAL_WEIGHT: ${RETRIEVER_LEXICAL_WEIGHT:-1.0}
+      RETRIEVER_VECTOR_WEIGHT: ${RETRIEVER_VECTOR_WEIGHT:-1.0}
+      RETRIEVER_CANDIDATE_LIMIT: ${RETRIEVER_CANDIDATE_LIMIT:-40}
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
+      RERANKER_TOP_K: ${RERANKER_TOP_K:-12}
+    volumes:
+      - ./storage:/data/storage
+    depends_on:
+      api:
+        condition: service_started
+
+  worker-fast:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["python", "-m", "app.worker"]
+    environment:
+      MALLOC_ARENA_MAX: "2"
+      OMP_NUM_THREADS: "1"
+      DISABLE_DOCLING: ${DISABLE_DOCLING:-1}
+      DATABASE_URL: postgresql+psycopg://constructiq:constructiq@postgres:5432/constructiq
+      REDIS_URL: redis://redis:6379/0
+      OBJECT_STORAGE_ROOT: /data/storage
+      WORKER_MIN_PRIORITY: "5"
+      LLM_PROVIDER: ${LLM_PROVIDER:-anthropic}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-https://api.anthropic.com}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_SYNTHESIS_MODEL: ${ANTHROPIC_SYNTHESIS_MODEL:-claude-sonnet-4-6}
+      ANTHROPIC_INGESTION_MODEL: ${ANTHROPIC_INGESTION_MODEL:-claude-sonnet-4-6}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_BASE_URL: ${GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
+      VISION_EXTRACTOR_MODEL_CHEAP: ${VISION_EXTRACTOR_MODEL_CHEAP:-gemini-2.5-flash}
+      VISION_EXTRACTOR_MODEL_PREMIUM: ${VISION_EXTRACTOR_MODEL_PREMIUM:-gemini-2.5-pro}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_INGESTION_MODEL: ${OPENAI_INGESTION_MODEL:-gpt-4.1-mini}
+      INGESTION_BATCH_SIZE: ${INGESTION_BATCH_SIZE:-6}
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      OPENAI_EMBEDDING_MODEL: ${OPENAI_EMBEDDING_MODEL:-text-embedding-3-large}
+      OPENAI_EMBEDDING_DIMENSIONS: ${OPENAI_EMBEDDING_DIMENSIONS:-1536}
+      EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-64}
+      RETRIEVER_RRF_K: ${RETRIEVER_RRF_K:-60}
+      RETRIEVER_LEXICAL_WEIGHT: ${RETRIEVER_LEXICAL_WEIGHT:-1.0}
+      RETRIEVER_VECTOR_WEIGHT: ${RETRIEVER_VECTOR_WEIGHT:-1.0}
+      RETRIEVER_CANDIDATE_LIMIT: ${RETRIEVER_CANDIDATE_LIMIT:-40}
+      RERANKER_ENABLED: ${RERANKER_ENABLED:-false}
+      RERANKER_TOP_K: ${RERANKER_TOP_K:-12}
+    volumes:
+      - ./storage:/data/storage
+    depends_on:
+      api:
+        condition: service_started
+
+  web:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ""
+      INTERNAL_API_URL: http://api:8000
+      WATCHPACK_POLLING: "true"
+      CHOKIDAR_USEPOLLING: "true"
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./apps/web/src:/app/src
+      - ./apps/web/package.json:/app/package.json
+      - ./apps/web/next.config.js:/app/next.config.js
+      - ./apps/web/tailwind.config.ts:/app/tailwind.config.ts
+      - ./apps/web/postcss.config.js:/app/postcss.config.js
+      - ./apps/web/tsconfig.json:/app/tsconfig.json
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+
+# Explicit named network so service-name DNS (web → api → postgres) stays
+# stable across `--force-recreate`, `--no-deps`, `--scale` and other
+# partial deploys. Without this, Compose creates an implicit default
+# network that can drift when services are recreated independently —
+# we hit "getaddrinfo ENOTFOUND api" three times in a row before
+# pinning it down to that. With an explicit network, every service
+# always rejoins the same one no matter how it's restarted.
+networks:
+  default:
+    name: constructiq_default
+    driver: bridge

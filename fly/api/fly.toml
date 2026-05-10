@@ -1,0 +1,80 @@
+# ── WhiteHelmet API service ─────────────────────────────────────────────
+# FastAPI + uvicorn. Serves /api/* and runs the alembic migration on
+# every deploy via release_command.
+#
+# Provision:
+#   fly launch --no-deploy --config fly/api/fly.toml --name whitehelmet-api
+#   fly postgres create --name whitehelmet-pg --region fra
+#   fly postgres attach whitehelmet-pg --app whitehelmet-api
+#   fly redis create --name whitehelmet-redis  (or Upstash Cloud)
+#
+# Then `fly secrets set` for AUTH_SECRET, ANTHROPIC_API_KEY, OPENAI_API_KEY,
+# RESEND_API_KEY, S3_*, SENTRY_DSN — see fly/secrets.template.
+#
+# ────────────────────────────────────────────────────────────────────────
+
+app = "wh-bm-api"
+primary_region = "fra"
+
+[build]
+  dockerfile = "../../apps/api/Dockerfile"
+
+# Run alembic on every deploy so schema changes ship atomically with code.
+# Uses a one-shot machine that exits with a non-zero status if migrations
+# fail — Fly aborts the deploy automatically. Same image as the api.
+[deploy]
+  # Smart bootstrap — on a fresh DB, runs Base.metadata.create_all +
+  # stamps alembic to head, bypassing the historical migrations whose
+  # incremental replay no longer matches the regenerated initial
+  # schema. On an existing DB, runs alembic upgrade head normally.
+  # See scripts/upgrade_db.py for the full rationale.
+  release_command = "python scripts/upgrade_db.py"
+
+[env]
+  PORT = "8000"
+  DISABLE_DOCLING = "1"
+  DEV_AUTH_EMAIL = "admin@local.dev"
+  DEV_AUTH_NAME = "Local Admin"
+  AUTH_COOKIE_SECURE = "true"
+  AUTH_SESSION_DAYS = "30"
+  PYTHONUNBUFFERED = "1"
+  STORAGE_BACKEND = "s3"
+  S3_REGION = "auto"
+  S3_ADDRESSING_STYLE = "path"
+  EMBEDDING_PROVIDER = "openai"
+  OPENAI_EMBEDDING_MODEL = "text-embedding-3-large"
+  OPENAI_EMBEDDING_DIMENSIONS = "1536"
+  EMBEDDING_BATCH_SIZE = "64"
+  RETRIEVER_RRF_K = "60"
+  ANTHROPIC_MODEL = "claude-opus-4-7"
+  ANTHROPIC_SYNTHESIS_MODEL = "claude-sonnet-4-5"
+  ANTHROPIC_INGESTION_MODEL = "claude-haiku-4-5-20251001"
+  SENTRY_ENVIRONMENT = "production"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"
+
+[processes]
+  # Bind on :: (all IPv6 interfaces) — Fly's app-to-app .internal DNS
+  # is IPv6-only (6PN). Binding only on 0.0.0.0 works for the Fly edge
+  # proxy (IPv4 path) but breaks the web container hitting
+  # wh-bm-api.internal:8000. Linux's default IPV6_V6ONLY=0 means a
+  # v6 socket also accepts IPv4 connections, so this is strictly a
+  # superset.
+  app = "uvicorn app.main:app --host :: --port 8000"

@@ -1,0 +1,48 @@
+# ── WhiteHelmet web — Next.js frontend ────────────────────────────────
+# Public-facing app. Talks to the api over the Fly internal network
+# (.internal hostname) for API calls; the browser hits the public api
+# domain via Next.js rewrites.
+#
+# Provision:
+#   fly launch --no-deploy --config fly/web/fly.toml --name whitehelmet-web
+#   fly secrets set --app whitehelmet-web NEXT_PUBLIC_SENTRY_DSN=…
+#
+# ──────────────────────────────────────────────────────────────────────
+
+app = "wh-bm-web"
+primary_region = "fra"
+
+[build]
+  dockerfile = "../../apps/web/Dockerfile"
+
+[env]
+  PORT = "3000"
+  NODE_ENV = "production"
+  # Empty NEXT_PUBLIC_API_BASE_URL → relative /api/* URLs proxied through
+  # next.config.js rewrites. INTERNAL_API_URL points at the api service
+  # on Fly's private network so server-rendered fetches don't go over
+  # the public internet.
+  NEXT_PUBLIC_API_BASE_URL = ""
+  INTERNAL_API_URL = "http://wh-bm-api.internal:8000"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/api/healthz"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"
+
+[processes]
+  app = "node server.js"

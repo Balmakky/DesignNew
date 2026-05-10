@@ -1,0 +1,16 @@
+lexical:
+  default_limit: 8
+  section_number_boost: 0.2
+  requirement_boost: 0.35
+vector:
+  provider: disabled_for_mvp
+  future_options:
+    - pgvector
+    - managed_vector_index
+metadata_filters:
+  - folder_id
+  - code_family
+  - version
+  - discipline_tags
+  - section_number
+

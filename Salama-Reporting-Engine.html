@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Salama Reporting Engine — QHSE KPI Platform</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/hyperformula@2.6.2/dist/hyperformula.full.min.js"></script>
+<style>
+:root{
+  --bg:#0a0e1a;
+  --bg-2:#101528;
+  --bg-3:#161c34;
+  --panel:#141a2e;
+  --panel-2:#1a2040;
+  --border:#232b4d;
+  --border-2:#2d365f;
+  --text:#e6eaf5;
+  --text-2:#9aa3c7;
+  --text-3:#6b7398;
+  --accent:#4ea8ff;
+  --accent-2:#22d3ee;
+  --success:#22c55e;
+  --warning:#f59e0b;
+  --danger:#ef4444;
+  --violet:#a78bfa;
+  --gold:#d4af37;
+  --sidebar-w:248px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;font-size:14px;overflow:hidden}
+button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+input,textarea,select{font-family:inherit;color:inherit;background:transparent;border:none;outline:none}
+
+/* ===== Layout ===== */
+.app{display:flex;height:100vh;width:100vw}
+.sidebar{width:var(--sidebar-w);background:linear-gradient(180deg,#0d1324 0%,#0a0e1a 100%);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.topbar{height:56px;background:var(--bg-2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 20px;gap:16px;flex-shrink:0}
+.content{flex:1;overflow:auto;padding:24px 28px;background:var(--bg)}
+
+/* Sidebar */
+.brand{padding:18px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.brand-logo{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#4ea8ff,#22d3ee);display:flex;align-items:center;justify-content:center;font-weight:800;color:#0a0e1a;font-size:14px}
+.brand-text{font-weight:700;font-size:15px;letter-spacing:.3px}
+.brand-sub{font-size:10px;color:var(--text-3);letter-spacing:.8px;text-transform:uppercase}
+.nav-section{padding:14px 14px 6px;font-size:10px;color:var(--text-3);letter-spacing:1px;text-transform:uppercase}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 14px;margin:1px 8px;border-radius:6px;color:var(--text-2);cursor:pointer;font-size:13px;transition:all .15s}
+.nav-item:hover{background:var(--panel);color:var(--text)}
+.nav-item.active{background:linear-gradient(90deg,rgba(78,168,255,.15),rgba(34,211,238,.08));color:var(--text);border-left:2px solid var(--accent);padding-left:12px}
+.nav-item .icon{width:16px;height:16px;opacity:.85;flex-shrink:0}
+.nav-badge{margin-left:auto;font-size:10px;background:var(--accent);color:#0a0e1a;padding:1px 6px;border-radius:8px;font-weight:700}
+.nav-badge.warn{background:var(--warning)}
+
+.user-card{margin-top:auto;padding:12px 14px;border-top:1px solid var(--border);display:flex;align-items:center;gap:10px}
+.avatar{width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,#a78bfa,#4ea8ff);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px}
+.user-info{font-size:12px;line-height:1.3}
+.user-info .name{color:var(--text);font-weight:600}
+.user-info .role{color:var(--text-3);font-size:10px}
+
+/* Topbar */
+.crumbs{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);flex:1}
+.crumbs span.current{color:var(--text);font-weight:600}
+.role-switch{display:flex;gap:4px;background:var(--panel);border-radius:8px;padding:3px;border:1px solid var(--border)}
+.role-switch button{padding:6px 12px;font-size:11px;border-radius:6px;color:var(--text-2);font-weight:600}
+.role-switch button.active{background:var(--accent);color:#0a0e1a}
+.bell{width:32px;height:32px;border-radius:8px;background:var(--panel);display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer}
+.bell::after{content:'';position:absolute;top:8px;right:9px;width:6px;height:6px;border-radius:50%;background:var(--danger)}
+
+/* Cards / Panels */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.panel-header{padding:14px 18px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.panel-header h3{font-size:13px;font-weight:600;letter-spacing:.2px}
+.panel-header .sub{font-size:11px;color:var(--text-3)}
+.panel-body{padding:18px}
+.panel-body.no-pad{padding:0}
+
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}
+.kpi-card{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:16px 18px;position:relative;overflow:hidden}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;width:3px;height:100%;background:var(--accent)}
+.kpi-card.good::before{background:var(--success)}
+.kpi-card.warn::before{background:var(--warning)}
+.kpi-card.danger::before{background:var(--danger)}
+.kpi-label{font-size:11px;color:var(--text-3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px}
+.kpi-value{font-size:28px;font-weight:700;letter-spacing:-.5px}
+.kpi-value .unit{font-size:13px;color:var(--text-3);font-weight:500;margin-left:4px}
+.kpi-trend{font-size:11px;color:var(--success);margin-top:6px;display:flex;align-items:center;gap:4px}
+.kpi-trend.down{color:var(--danger)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid-3{display:grid;grid-template-columns:2fr 1fr;gap:18px}
+
+.section-title{font-size:20px;font-weight:700;margin-bottom:4px}
+.section-sub{font-size:13px;color:var(--text-2);margin-bottom:22px}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:7px;font-size:12px;font-weight:600;transition:all .15s;cursor:pointer;white-space:nowrap}
+.btn-primary{background:linear-gradient(135deg,#4ea8ff,#22d3ee);color:#0a0e1a}
+.btn-primary:hover{filter:brightness(1.1)}
+.btn-secondary{background:var(--panel-2);color:var(--text);border:1px solid var(--border-2)}
+.btn-secondary:hover{background:var(--bg-3)}
+.btn-ghost{color:var(--text-2);padding:6px 10px}
+.btn-ghost:hover{background:var(--panel)}
+.btn-danger{background:rgba(239,68,68,.15);color:var(--danger);border:1px solid rgba(239,68,68,.3)}
+
+/* Tables */
+table.data{width:100%;border-collapse:collapse;font-size:12px}
+table.data th{text-align:left;padding:11px 16px;background:var(--bg-3);color:var(--text-3);font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid var(--border)}
+table.data td{padding:12px 16px;border-bottom:1px solid var(--border);color:var(--text)}
+table.data tr:hover td{background:var(--panel-2)}
+table.data tr:last-child td{border-bottom:none}
+
+/* Chips */
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.chip.success{background:rgba(34,197,94,.15);color:var(--success)}
+.chip.warn{background:rgba(245,158,11,.15);color:var(--warning)}
+.chip.danger{background:rgba(239,68,68,.15);color:var(--danger)}
+.chip.info{background:rgba(78,168,255,.15);color:var(--accent)}
+.chip.neutral{background:var(--bg-3);color:var(--text-2)}
+.chip.violet{background:rgba(167,139,250,.15);color:var(--violet)}
+.chip .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+
+/* Progress */
+.progress{height:6px;background:var(--bg-3);border-radius:3px;overflow:hidden}
+.progress-bar{height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:3px}
+
+/* Page display */
+.page{display:none}
+.page.active{display:block}
+
+/* ===== Templates Module ===== */
+.tmpl-list{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.tmpl-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;cursor:pointer;transition:all .2s}
+.tmpl-card:hover{border-color:var(--accent);transform:translateY(-2px)}
+.tmpl-icon{width:38px;height:38px;border-radius:8px;background:linear-gradient(135deg,rgba(78,168,255,.2),rgba(34,211,238,.1));display:flex;align-items:center;justify-content:center;font-size:16px;margin-bottom:10px}
+.tmpl-title{font-size:13px;font-weight:600;margin-bottom:4px}
+.tmpl-meta{font-size:11px;color:var(--text-3);display:flex;gap:8px}
+.tmpl-stats{display:flex;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}
+.tmpl-stats .s{font-size:10px;color:var(--text-3)}
+.tmpl-stats .s b{color:var(--text);font-size:12px;display:block;font-weight:700}
+
+/* ===== Spreadsheet ===== */
+.sheet-wrap{background:#0c1126;border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.sheet-toolbar{background:var(--bg-2);border-bottom:1px solid var(--border);padding:8px 12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.sheet-toolbar .btn-tiny{padding:5px 9px;font-size:11px;color:var(--text-2);border-radius:5px}
+.sheet-toolbar .btn-tiny:hover{background:var(--panel);color:var(--text)}
+.sheet-toolbar .sep{width:1px;height:18px;background:var(--border);margin:0 4px}
+.formula-bar{background:var(--bg-3);padding:6px 12px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
+.formula-bar .cell-ref{font-size:11px;color:var(--text-2);font-weight:600;padding:4px 10px;background:var(--panel);border-radius:5px;min-width:60px;text-align:center}
+.formula-bar .fx{color:var(--accent);font-weight:700}
+.formula-bar input{flex:1;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:12px;padding:4px 8px}
+.sheet-grid{overflow:auto;max-height:560px}
+table.sheet{border-collapse:collapse;width:100%;font-size:12px;table-layout:fixed}
+table.sheet th,table.sheet td{border:1px solid #1f2745;padding:0;position:relative;min-width:110px;height:28px}
+table.sheet th{background:var(--bg-3);color:var(--text-3);font-weight:600;font-size:10px;text-align:center;position:sticky;top:0;z-index:2;height:24px}
+table.sheet th.row-head{left:0;z-index:3;width:42px;min-width:42px}
+table.sheet td.row-head{background:var(--bg-3);color:var(--text-3);font-weight:600;font-size:10px;text-align:center;position:sticky;left:0;width:42px;min-width:42px}
+table.sheet td input{width:100%;height:100%;padding:4px 8px;color:var(--text);font-size:12px;background:transparent}
+table.sheet td.selected input{outline:2px solid var(--accent);outline-offset:-2px}
+table.sheet td.formula{background:rgba(78,168,255,.06)}
+table.sheet td.formula::after{content:'ƒ';position:absolute;top:2px;right:3px;font-size:8px;color:var(--accent);font-style:italic;font-weight:700}
+table.sheet td.locked{background:rgba(212,175,55,.06)}
+table.sheet td.locked::after{content:'🔒';position:absolute;top:2px;right:3px;font-size:8px;opacity:.5}
+table.sheet td.error{background:rgba(239,68,68,.1)}
+table.sheet td.header-cell{background:var(--panel-2);color:var(--text);font-weight:700}
+table.sheet td.header-cell input{font-weight:700}
+
+/* Tabs */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border);margin-bottom:20px}
+.tab{padding:10px 16px;font-size:12px;font-weight:600;color:var(--text-3);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.active{color:var(--text);border-bottom-color:var(--accent)}
+.tab:hover{color:var(--text-2)}
+
+/* Drop zone */
+.dropzone{border:2px dashed var(--border-2);border-radius:10px;padding:32px;text-align:center;background:var(--bg-2);transition:all .2s;cursor:pointer}
+.dropzone:hover{border-color:var(--accent);background:rgba(78,168,255,.03)}
+.dropzone.active{border-color:var(--accent);background:rgba(78,168,255,.08)}
+.dropzone-icon{width:48px;height:48px;margin:0 auto 12px;border-radius:10px;background:var(--panel-2);display:flex;align-items:center;justify-content:center;font-size:20px}
+
+/* Modal */
+.modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100}
+.modal-backdrop.active{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:14px;width:90%;max-width:640px;max-height:85vh;display:flex;flex-direction:column;overflow:hidden}
+.modal-header{padding:16px 20px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center}
+.modal-header h3{font-size:15px;font-weight:600}
+.modal-close{cursor:pointer;color:var(--text-3);font-size:20px;padding:4px}
+.modal-body{padding:20px;overflow:auto;flex:1}
+.modal-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;gap:8px}
+
+/* Form */
+.field{margin-bottom:14px}
+.field label{display:block;font-size:11px;color:var(--text-3);margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px;font-weight:600}
+.field input,.field textarea,.field select{width:100%;padding:9px 12px;background:var(--bg-2);border:1px solid var(--border-2);border-radius:7px;font-size:13px}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--accent)}
+
+/* Formula builder */
+.formula-pill{display:inline-flex;align-items:center;padding:4px 8px;background:var(--panel-2);border-radius:5px;font-family:monospace;font-size:11px;gap:4px;margin:2px}
+.formula-pill.var{background:rgba(78,168,255,.15);color:var(--accent)}
+.formula-pill.op{background:rgba(167,139,250,.15);color:var(--violet)}
+.formula-pill.fn{background:rgba(34,211,238,.15);color:var(--accent-2)}
+.formula-pill.num{background:rgba(212,175,55,.15);color:var(--gold)}
+
+/* DevCo cards */
+.devco-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+.devco-card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;cursor:pointer;transition:all .15s}
+.devco-card:hover{border-color:var(--accent-2)}
+.devco-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.devco-logo{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:#fff;flex-shrink:0}
+
+/* Map / consolidation matrix */
+.consolidation-matrix{background:var(--panel);border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.heatmap-cell{display:inline-block;width:36px;height:30px;line-height:30px;text-align:center;font-size:11px;font-weight:600;border-radius:3px;margin:1px}
+
+/* Audit timeline */
+.timeline{padding:0 10px;position:relative}
+.timeline::before{content:'';position:absolute;left:16px;top:0;bottom:0;width:2px;background:var(--border)}
+.timeline-item{display:flex;gap:14px;padding:10px 0;position:relative;align-items:flex-start}
+.timeline-dot{width:12px;height:12px;border-radius:50%;background:var(--accent);margin:4px 12px 0 10px;flex-shrink:0;z-index:1;box-shadow:0 0 0 4px var(--bg)}
+.timeline-dot.success{background:var(--success)}
+.timeline-dot.warn{background:var(--warning)}
+.timeline-dot.danger{background:var(--danger)}
+.timeline-content{flex:1;font-size:12px;color:var(--text-2);padding-bottom:8px}
+.timeline-content strong{color:var(--text);display:block;margin-bottom:2px;font-size:13px}
+.timeline-meta{font-size:10px;color:var(--text-3);margin-top:3px}
+
+/* Scrollbar */
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#252c4e;border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:#343c62}
+
+/* Flexbox utils */
+.flex{display:flex}.items-center{align-items:center}.justify-between{justify-content:space-between}.gap-8{gap:8px}.gap-12{gap:12px}.mb-12{margin-bottom:12px}.mb-16{margin-bottom:16px}.mt-12{margin-top:12px}
+
+/* Status icons (unicode) */
+.ico{font-family:-apple-system;font-size:14px}
+
+/* Tooltip */
+[data-tip]{position:relative}
+
+/* KPI index gauge */
+.gauge-wrap{display:flex;gap:20px;align-items:center}
+
+/* Toast */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--panel);border:1px solid var(--border-2);border-left:3px solid var(--success);padding:12px 16px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.4);display:none;align-items:center;gap:10px;z-index:200;font-size:13px}
+.toast.show{display:flex;animation:slide-in .3s ease}
+@keyframes slide-in{from{transform:translateX(100%);opacity:0}to{transform:translateX(0);opacity:1}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">S</div>
+      <div>
+        <div class="brand-text">SALAMA</div>
+        <div class="brand-sub">Reporting Engine</div>
+      </div>
+    </div>
+
+    <div class="nav-section">Workspace</div>
+    <div class="nav-item active" data-page="dashboard"><span class="icon">◎</span> Dashboard</div>
+    <div class="nav-item" data-page="templates"><span class="icon">◫</span> KPI Templates <span class="nav-badge">12</span></div>
+    <div class="nav-item" data-page="builder"><span class="icon">⊞</span> Template Builder</div>
+    <div class="nav-item" data-page="formulas"><span class="icon">ƒ</span> Formula Engine</div>
+
+    <div class="nav-section">Submissions</div>
+    <div class="nav-item" data-page="submissions"><span class="icon">⇡</span> DevCo Submissions <span class="nav-badge warn">7</span></div>
+    <div class="nav-item" data-page="submit"><span class="icon">✎</span> Submit Monthly KPI</div>
+    <div class="nav-item" data-page="upload"><span class="icon">⇪</span> Upload Excel / ROI</div>
+
+    <div class="nav-section">Consolidation</div>
+    <div class="nav-item" data-page="consolidate"><span class="icon">⊟</span> Master KPI Sheet</div>
+    <div class="nav-item" data-page="indexes"><span class="icon">◉</span> QHSE Indexes</div>
+
+    <div class="nav-section">Governance</div>
+    <div class="nav-item" data-page="audit"><span class="icon">◔</span> Audit Trail</div>
+    <div class="nav-item" data-page="access"><span class="icon">⚿</span> Access Control</div>
+
+    <div class="user-card">
+      <div class="avatar" id="userAvatar">SA</div>
+      <div class="user-info">
+        <div class="name" id="userName">Sara Al-Harbi</div>
+        <div class="role" id="userRole">PIF COE · Admin</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main class="main">
+    <div class="topbar">
+      <div class="crumbs">
+        <span>Reporting Engine</span>
+        <span>›</span>
+        <span class="current" id="crumbCurrent">Dashboard</span>
+      </div>
+      <div class="role-switch">
+        <button class="active" onclick="switchRole('coe',this)">PIF COE</button>
+        <button onclick="switchRole('devco',this)">DevCo</button>
+        <button onclick="switchRole('exec',this)">Executive</button>
+      </div>
+      <div class="bell">🔔</div>
+    </div>
+
+    <div class="content" id="content">
+
+      <!-- ==================== DASHBOARD ==================== -->
+      <div class="page active" id="page-dashboard">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">QHSE Reporting Dashboard</div>
+            <div class="section-sub">April 2026 submission cycle · 47 DevCos · 312 projects</div>
+          </div>
+          <div class="flex gap-8">
+            <button class="btn btn-secondary">Export Report</button>
+            <button class="btn btn-primary">+ New Template</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card good">
+            <div class="kpi-label">Submissions On-Time</div>
+            <div class="kpi-value">40<span class="unit">/47</span></div>
+            <div class="kpi-trend">▲ 12% vs Mar</div>
+          </div>
+          <div class="kpi-card warn">
+            <div class="kpi-label">Pending Review</div>
+            <div class="kpi-value">7</div>
+            <div class="kpi-trend down">Action required</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Consolidated QHSE Index</div>
+            <div class="kpi-value">87.4<span class="unit">/100</span></div>
+            <div class="kpi-trend">▲ 2.1 pts</div>
+          </div>
+          <div class="kpi-card danger">
+            <div class="kpi-label">Critical KPIs Flagged</div>
+            <div class="kpi-value">3</div>
+            <div class="kpi-trend down">2 new this month</div>
+          </div>
+        </div>
+
+        <div class="grid-3 mb-16">
+          <div class="panel">
+            <div class="panel-header">
+              <div>
+                <h3>QHSE Index Trend · Last 12 Months</h3>
+                <div class="sub">Aggregated across all DevCos</div>
+              </div>
+              <div class="role-switch" style="padding:2px"><button class="active" style="padding:4px 10px;font-size:10px">Quality</button><button style="padding:4px 10px;font-size:10px">HSE</button></div>
+            </div>
+            <div class="panel-body"><canvas id="trendChart" height="110"></canvas></div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Submission Status</h3>
+            </div>
+            <div class="panel-body"><canvas id="statusChart" height="180"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Top DevCos by QHSE Index</h3>
+              <a class="btn btn-ghost">View all →</a>
+            </div>
+            <div class="panel-body no-pad">
+              <table class="data">
+                <thead><tr><th>DevCo</th><th>Projects</th><th>Quality</th><th>HSE</th><th>Index</th></tr></thead>
+                <tbody id="topDevcos"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header">
+              <h3>Recent Activity</h3>
+            </div>
+            <div class="panel-body">
+              <div class="timeline">
+                <div class="timeline-item">
+                  <div class="timeline-dot success"></div>
+                  <div class="timeline-content"><strong>NEOM Tabuk submitted April KPIs</strong>Completed & locked template <span class="chip info">QHSE-2026-Q2</span><div class="timeline-meta">Today · 09:42 · Mohammed Al-Otaibi</div></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="timeline-dot"></div>
+                  <div class="timeline-content"><strong>ROSHN attached custom Excel ROI</strong>15.2MB · hse_roi_apr2026.xlsx<div class="timeline-meta">Today · 08:15 · Fahad Al-Ghamdi</div></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="timeline-dot warn"></div>
+                  <div class="timeline-content"><strong>Diriyah Gate — validation warning</strong>LTIFR value outside threshold (8.4)<div class="timeline-meta">Yesterday · 16:20 · System</div></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="timeline-dot"></div>
+                  <div class="timeline-content"><strong>Template v2.4 published by COE</strong>Added 4 new environmental KPIs<div class="timeline-meta">Yesterday · 11:05 · Sara Al-Harbi</div></div>
+                </div>
+                <div class="timeline-item">
+                  <div class="timeline-dot danger"></div>
+                  <div class="timeline-content"><strong>Qiddiya — 3 critical KPIs flagged</strong>TRIR exceeded threshold<div class="timeline-meta">Apr 22 · Auto-calc engine</div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TEMPLATES ==================== -->
+      <div class="page" id="page-templates">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">KPI Templates</div>
+            <div class="section-sub">Standardized QHSE templates owned and versioned by PIF COE</div>
+          </div>
+          <div class="flex gap-8">
+            <button class="btn btn-secondary" onclick="showPage('upload')">⇪ Upload Template</button>
+            <button class="btn btn-primary" onclick="showPage('builder')">+ Build New Template</button>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <div class="tab active">All Templates <span style="color:var(--text-3);margin-left:4px">12</span></div>
+          <div class="tab">Published <span style="color:var(--text-3);margin-left:4px">9</span></div>
+          <div class="tab">Draft <span style="color:var(--text-3);margin-left:4px">2</span></div>
+          <div class="tab">Archived <span style="color:var(--text-3);margin-left:4px">1</span></div>
+        </div>
+
+        <div class="tmpl-list" id="tmplList"></div>
+      </div>
+
+      <!-- ==================== TEMPLATE BUILDER ==================== -->
+      <div class="page" id="page-builder">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Template Builder <span class="chip info" style="vertical-align:middle;margin-left:6px">DRAFT</span></div>
+            <div class="section-sub">Native spreadsheet interface · <span id="tmplName">QHSE Monthly Submission v2.5</span></div>
+          </div>
+          <div class="flex gap-8">
+            <button class="btn btn-ghost" onclick="addFormula()">ƒ Insert Formula</button>
+            <button class="btn btn-ghost" onclick="addValidation()">⚡ Validation Rule</button>
+            <button class="btn btn-ghost" onclick="lockCells()">🔒 Lock Cells</button>
+            <button class="btn btn-secondary" onclick="saveDraft()">Save Draft</button>
+            <button class="btn btn-primary" onclick="publishTemplate()">Publish Template</button>
+          </div>
+        </div>
+
+        <!-- Metadata bar -->
+        <div class="panel mb-16">
+          <div class="panel-body" style="display:grid;grid-template-columns:repeat(5,1fr);gap:16px;padding:14px 18px">
+            <div><div class="kpi-label">Template Name</div><input value="QHSE Monthly Submission" style="font-size:13px;font-weight:600;padding:4px 0"/></div>
+            <div><div class="kpi-label">Version</div><div style="font-weight:600;font-size:14px">v2.5 <span class="chip info" style="vertical-align:middle">Major</span></div></div>
+            <div><div class="kpi-label">Category</div><div style="font-weight:600;font-size:14px">Quality + HSE</div></div>
+            <div><div class="kpi-label">Applies To</div><div style="font-weight:600;font-size:14px">All 47 DevCos</div></div>
+            <div><div class="kpi-label">Cadence</div><div style="font-weight:600;font-size:14px">Monthly</div></div>
+          </div>
+        </div>
+
+        <!-- Spreadsheet -->
+        <div class="sheet-wrap">
+          <div class="sheet-toolbar">
+            <button class="btn-tiny"><b>B</b></button>
+            <button class="btn-tiny"><i>I</i></button>
+            <button class="btn-tiny"><u>U</u></button>
+            <div class="sep"></div>
+            <button class="btn-tiny">Σ Sum</button>
+            <button class="btn-tiny">AVG</button>
+            <button class="btn-tiny">IF</button>
+            <button class="btn-tiny">ROUND</button>
+            <div class="sep"></div>
+            <button class="btn-tiny">% </button>
+            <button class="btn-tiny">#,##0.00</button>
+            <button class="btn-tiny">📅 Date</button>
+            <div class="sep"></div>
+            <button class="btn-tiny">⎘ Merge</button>
+            <button class="btn-tiny">⊞ Border</button>
+            <button class="btn-tiny">🎨 Fill</button>
+            <div class="sep"></div>
+            <button class="btn-tiny" onclick="insertRow()">+ Row</button>
+            <button class="btn-tiny" onclick="insertCol()">+ Col</button>
+            <div class="sep"></div>
+            <button class="btn-tiny">📊 Chart</button>
+            <button class="btn-tiny">🔍 Validate</button>
+          </div>
+          <div class="formula-bar">
+            <div class="cell-ref" id="cellRef">C8</div>
+            <div class="fx">ƒx</div>
+            <input id="formulaInput" placeholder="Enter value or =FORMULA(...)" />
+          </div>
+          <div class="sheet-grid" id="sheetGrid"></div>
+        </div>
+
+        <!-- Field config -->
+        <div class="grid-2 mt-12" style="margin-top:16px">
+          <div class="panel">
+            <div class="panel-header"><h3>Selected Cell: Field Configuration</h3></div>
+            <div class="panel-body">
+              <div class="field"><label>Field Name</label><input value="Lost Time Injury Frequency Rate" /></div>
+              <div class="field"><label>Data Type</label><select><option>Number (Decimal)</option><option>Number (Integer)</option><option>Percentage</option><option>Text</option><option>Date</option><option>Dropdown</option></select></div>
+              <div class="field"><label>Unit</label><input value="per 1M man-hours" /></div>
+              <div class="field flex gap-8"><div style="flex:1"><label>Min Value</label><input value="0" /></div><div style="flex:1"><label>Max Value</label><input value="15" /></div><div style="flex:1"><label>Decimals</label><input value="2" /></div></div>
+              <div class="field"><label>Required</label><select><option>Yes · Mandatory</option><option>No · Optional</option><option>Conditional</option></select></div>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><h3>Validation & Controls</h3></div>
+            <div class="panel-body">
+              <div class="field"><label>Validation Rule</label><input value="=IF(AND(B8>=0, B8<=15), TRUE, FALSE)" style="font-family:monospace;color:var(--accent-2)" /></div>
+              <div class="field"><label>Error Message</label><input value="LTIFR must be between 0 and 15 per 1M man-hours" /></div>
+              <div class="field"><label>Threshold Warning</label><input value=">5: Orange alert · >8: Red alert (auto-escalate to COE)" /></div>
+              <div class="field flex gap-8">
+                <label style="display:flex;align-items:center;gap:6px;color:var(--text);text-transform:none;font-size:12px;cursor:pointer"><input type="checkbox" checked style="width:auto" /> Lock after submission</label>
+                <label style="display:flex;align-items:center;gap:6px;color:var(--text);text-transform:none;font-size:12px;cursor:pointer;margin-left:14px"><input type="checkbox" checked style="width:auto" /> Audit trail</label>
+              </div>
+              <div class="field"><label>Visible To</label><select><option>All DevCo roles</option><option>DevCo HSE Manager only</option><option>DevCo PM + HSE</option></select></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== FORMULA ENGINE ==================== -->
+      <div class="page" id="page-formulas">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Formula Engine</div>
+            <div class="section-sub">PIF-owned calculation logic · applied centrally to every DevCo submission</div>
+          </div>
+          <button class="btn btn-primary">+ New Formula</button>
+        </div>
+
+        <div class="tabs">
+          <div class="tab active">KPI Formulas <span style="color:var(--text-3);margin-left:4px">34</span></div>
+          <div class="tab">Normalization Rules <span style="color:var(--text-3);margin-left:4px">8</span></div>
+          <div class="tab">Consolidation Logic <span style="color:var(--text-3);margin-left:4px">5</span></div>
+          <div class="tab">Index Composition <span style="color:var(--text-3);margin-left:4px">3</span></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-header">
+              <h3>All KPI Formulas</h3>
+              <input placeholder="Search formulas..." style="background:var(--bg-3);padding:4px 10px;border-radius:5px;font-size:11px;width:180px" />
+            </div>
+            <div class="panel-body no-pad">
+              <table class="data">
+                <thead><tr><th>KPI</th><th>Category</th><th>Version</th><th>Status</th></tr></thead>
+                <tbody id="formulaTable"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h3>LTIFR · Lost Time Injury Frequency Rate</h3>
+              <span class="chip success"><span class="dot"></span>Active</span>
+            </div>
+            <div class="panel-body">
+              <div class="field"><label>Formula (PIF-owned)</label>
+                <div style="background:var(--bg-2);padding:12px;border-radius:8px;font-family:'SF Mono',monospace;font-size:12px;border-left:3px solid var(--accent);color:var(--text)">
+                  <span class="formula-pill var">LTIFR</span>
+                  <span class="formula-pill op">=</span>
+                  <span class="formula-pill">(</span>
+                  <span class="formula-pill var">Lost_Time_Injuries</span>
+                  <span class="formula-pill op">×</span>
+                  <span class="formula-pill num">1,000,000</span>
+                  <span class="formula-pill">)</span>
+                  <span class="formula-pill op">÷</span>
+                  <span class="formula-pill var">Total_Hours_Worked</span>
+                </div>
+              </div>
+
+              <div class="field"><label>Pseudocode</label>
+                <div style="background:var(--bg-2);padding:12px;border-radius:8px;font-family:monospace;font-size:11px;white-space:pre-wrap;line-height:1.6;color:var(--text-2)">=ROUND(
+  (SUM(LostTimeInjuries_ByDevCo) * 1000000)
+  / SUM(TotalHoursWorked_ByDevCo),
+  2
+)</div>
+              </div>
+
+              <div class="grid-2" style="grid-template-columns:1fr 1fr;gap:10px">
+                <div class="field"><label>Inputs (auto-pulled from templates)</label><div style="font-size:11px;color:var(--text-2);line-height:1.8"><span class="chip neutral">Cell: D12 · LTI Count</span><br/><span class="chip neutral" style="margin-top:4px">Cell: D24 · Total Hours</span></div></div>
+                <div class="field"><label>Output</label><div style="font-size:11px;color:var(--text-2);line-height:1.8"><span class="chip info">Master Sheet · Row 4</span><br/><span class="chip info" style="margin-top:4px">QHSE Index · HSE Component</span></div></div>
+              </div>
+
+              <div class="field"><label>Thresholds</label>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px">
+                  <div style="background:rgba(34,197,94,.1);padding:8px;border-radius:6px;border-left:2px solid var(--success);font-size:11px">Safe: 0–3.0</div>
+                  <div style="background:rgba(245,158,11,.1);padding:8px;border-radius:6px;border-left:2px solid var(--warning);font-size:11px">Warn: 3.0–5.0</div>
+                  <div style="background:rgba(239,68,68,.1);padding:8px;border-radius:6px;border-left:2px solid var(--danger);font-size:11px">Critical: &gt;5.0</div>
+                </div>
+              </div>
+
+              <div class="field"><label>Normalization</label>
+                <select style="font-size:12px">
+                  <option>Project Size (man-hours weighted)</option>
+                  <option>None (Raw values)</option>
+                  <option>Risk-weighted (Z-scores)</option>
+                </select>
+              </div>
+
+              <div class="flex gap-8 mt-12">
+                <button class="btn btn-secondary">Test Formula</button>
+                <button class="btn btn-secondary">View History</button>
+                <button class="btn btn-primary" style="margin-left:auto">Save v3.1</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Index composition -->
+        <div class="panel" style="margin-top:16px">
+          <div class="panel-header">
+            <h3>QHSE Index Composition — Master Formula</h3>
+            <span class="chip violet">PIF Governance</span>
+          </div>
+          <div class="panel-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px">
+              <div>
+                <div style="background:var(--bg-2);padding:14px;border-radius:8px;font-family:monospace;font-size:12px;line-height:1.8;color:var(--text)">
+<span class="formula-pill var">QHSE_Index</span> <span class="formula-pill op">=</span><br/>
+&nbsp;&nbsp;<span class="formula-pill num">0.40</span> <span class="formula-pill op">×</span> <span class="formula-pill var">HSE_Sub_Index</span> <span class="formula-pill op">+</span><br/>
+&nbsp;&nbsp;<span class="formula-pill num">0.40</span> <span class="formula-pill op">×</span> <span class="formula-pill var">Quality_Sub_Index</span> <span class="formula-pill op">+</span><br/>
+&nbsp;&nbsp;<span class="formula-pill num">0.20</span> <span class="formula-pill op">×</span> <span class="formula-pill var">Compliance_Sub_Index</span>
+                </div>
+                <div style="font-size:11px;color:var(--text-3);margin-top:10px">Weights are PIF governance-controlled · any change triggers audit event and requires COE sign-off</div>
+              </div>
+              <canvas id="indexComp" height="160"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SUBMISSIONS LIST ==================== -->
+      <div class="page" id="page-submissions">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">DevCo Submissions</div>
+            <div class="section-sub">April 2026 cycle · Due April 30, 2026 · 40 of 47 received</div>
+          </div>
+          <div class="flex gap-8">
+            <button class="btn btn-secondary">🔔 Send Reminders</button>
+            <button class="btn btn-primary">Export Consolidated</button>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <div class="tab active">All <span style="color:var(--text-3);margin-left:4px">47</span></div>
+          <div class="tab">Submitted <span style="color:var(--text-3);margin-left:4px">40</span></div>
+          <div class="tab">In Progress <span style="color:var(--text-3);margin-left:4px">4</span></div>
+          <div class="tab">Not Started <span style="color:var(--text-3);margin-left:4px">3</span></div>
+          <div class="tab">Flagged <span style="color:var(--text-3);margin-left:4px">2</span></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-body no-pad">
+            <table class="data">
+              <thead><tr><th>DevCo</th><th>Region</th><th>Projects</th><th>Submission Method</th><th>Status</th><th>Submitted</th><th>QHSE Index</th><th></th></tr></thead>
+              <tbody id="submissionsTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== SUBMIT (DevCo view) ==================== -->
+      <div class="page" id="page-submit">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Submit Monthly QHSE KPI</div>
+            <div class="section-sub">ROSHN · April 2026 · Template v2.5 · <span style="color:var(--warning)">7 days until deadline</span></div>
+          </div>
+          <div class="flex gap-8">
+            <button class="btn btn-secondary">💾 Save Draft</button>
+            <button class="btn btn-secondary">✓ Validate</button>
+            <button class="btn btn-primary">🔒 Submit & Lock</button>
+          </div>
+        </div>
+
+        <!-- Choice of method -->
+        <div class="grid-2 mb-16">
+          <div class="panel" style="border-color:var(--accent)">
+            <div class="panel-body" style="padding:16px">
+              <div class="flex items-center gap-12">
+                <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:flex;align-items:center;justify-content:center;font-size:22px;color:#0a0e1a">⊞</div>
+                <div style="flex:1">
+                  <div style="font-weight:700;font-size:14px">Fill Native Template</div>
+                  <div style="color:var(--text-3);font-size:11px;margin-top:2px">Use PIF's standardized spreadsheet · auto-validation</div>
+                </div>
+                <span class="chip info"><span class="dot"></span>Active</span>
+              </div>
+            </div>
+          </div>
+          <div class="panel" style="cursor:pointer" onclick="showPage('upload')">
+            <div class="panel-body" style="padding:16px">
+              <div class="flex items-center gap-12">
+                <div style="width:44px;height:44px;border-radius:10px;background:var(--panel-2);display:flex;align-items:center;justify-content:center;font-size:22px">⇪</div>
+                <div style="flex:1">
+                  <div style="font-weight:700;font-size:14px">Upload Excel / Custom ROI</div>
+                  <div style="color:var(--text-3);font-size:11px;margin-top:2px">Attach your existing workbook · we'll parse and map fields</div>
+                </div>
+                <span class="btn btn-ghost" style="font-size:11px">Switch →</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Progress -->
+        <div class="panel mb-16">
+          <div class="panel-body" style="padding:14px 18px">
+            <div class="flex justify-between items-center mb-12">
+              <div style="font-size:12px;font-weight:600">Completion Progress · 68% · 17 of 25 fields</div>
+              <div style="font-size:11px;color:var(--text-3)">Last saved: 2 min ago (auto-save enabled)</div>
+            </div>
+            <div class="progress"><div class="progress-bar" style="width:68%"></div></div>
+          </div>
+        </div>
+
+        <!-- Sections of the submission form rendered as a live spreadsheet -->
+        <div class="sheet-wrap">
+          <div class="sheet-toolbar">
+            <span style="font-size:11px;color:var(--text-3);padding:4px 8px">Showing: <b style="color:var(--text)">QHSE Monthly Submission v2.5</b> ·
+            <span class="chip success" style="margin-left:8px"><span class="dot"></span>Real-time validation</span>
+            <span class="chip warn" style="margin-left:4px">3 cells need attention</span></span>
+            <div style="margin-left:auto;display:flex;gap:4px">
+              <button class="btn-tiny">Sheet 1: HSE</button>
+              <button class="btn-tiny" style="background:var(--panel)">Sheet 2: Quality</button>
+              <button class="btn-tiny">Sheet 3: Compliance</button>
+              <button class="btn-tiny">+ Attachments</button>
+            </div>
+          </div>
+          <div class="formula-bar">
+            <div class="cell-ref">D12</div>
+            <div class="fx">ƒx</div>
+            <input value="3" readonly style="color:var(--text)"/>
+          </div>
+          <div class="sheet-grid" id="submitGrid"></div>
+        </div>
+
+        <!-- Attachments area -->
+        <div class="panel mt-12" style="margin-top:16px">
+          <div class="panel-header">
+            <h3>Supporting Documents & Evidence</h3>
+            <span class="chip neutral">3 attached</span>
+          </div>
+          <div class="panel-body">
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+              <div style="background:var(--bg-2);padding:12px;border-radius:8px;border:1px solid var(--border);display:flex;align-items:center;gap:10px">
+                <div style="width:32px;height:32px;background:rgba(34,197,94,.15);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px">📊</div>
+                <div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">roshn_hse_roi_apr26.xlsx</div><div style="font-size:10px;color:var(--text-3)">15.2 MB · Apr 23</div></div>
+              </div>
+              <div style="background:var(--bg-2);padding:12px;border-radius:8px;border:1px solid var(--border);display:flex;align-items:center;gap:10px">
+                <div style="width:32px;height:32px;background:rgba(239,68,68,.15);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:14px">📄</div>
+                <div style="flex:1;min-width:0"><div style="font-size:12px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">incident_report_042026.pdf</div><div style="font-size:10px;color:var(--text-3)">2.4 MB · Apr 20</div></div>
+              </div>
+              <div style="background:var(--bg-2);padding:12px;border-radius:8px;border:1px dashed var(--border-2);display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--text-3);cursor:pointer">+ Add attachment</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== UPLOAD EXCEL ==================== -->
+      <div class="page" id="page-upload">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Upload Excel or Custom ROI Workbook</div>
+            <div class="section-sub">Attach your own workbook — we'll parse sheets, detect fields, and map them to PIF KPIs automatically</div>
+          </div>
+        </div>
+
+        <div class="panel mb-16">
+          <div class="panel-body">
+            <div class="dropzone" id="dropzone" onclick="document.getElementById('fileInput').click()">
+              <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" style="display:none" onchange="handleFile(event)"/>
+              <div class="dropzone-icon">⇪</div>
+              <div style="font-size:14px;font-weight:600;margin-bottom:4px">Drop your Excel / ROI workbook here</div>
+              <div style="font-size:12px;color:var(--text-3)">or <span style="color:var(--accent);text-decoration:underline">browse files</span></div>
+              <div style="font-size:11px;color:var(--text-3);margin-top:10px">Supported: .xlsx, .xls, .csv · Max 50MB · PIF-signed templates auto-detected</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="uploadResult" style="display:none">
+          <div class="grid-2 mb-16">
+            <div class="panel">
+              <div class="panel-header"><h3>File Parsed Successfully</h3><span class="chip success"><span class="dot"></span>Validated</span></div>
+              <div class="panel-body" id="fileInfo"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-header"><h3>Auto-Mapping Results</h3><span class="chip info">AI-assisted</span></div>
+              <div class="panel-body" id="mappingInfo"></div>
+            </div>
+          </div>
+
+          <div class="panel mb-16">
+            <div class="panel-header">
+              <h3>Field Mapping · Confirm & Edit</h3>
+              <div class="flex gap-8"><button class="btn btn-ghost">Auto-map all</button><button class="btn btn-primary">Confirm Mapping</button></div>
+            </div>
+            <div class="panel-body no-pad">
+              <table class="data" id="mapTable">
+                <thead><tr><th>Your Column</th><th>Sample Value</th><th>Mapped PIF KPI</th><th>Confidence</th><th>Action</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header"><h3>Parsed Data Preview</h3></div>
+            <div class="panel-body no-pad" style="overflow:auto;max-height:300px">
+              <table class="data" id="previewTable"></table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Example flow while no upload -->
+        <div class="panel" id="uploadExamples">
+          <div class="panel-header"><h3>Recently Uploaded Workbooks</h3></div>
+          <div class="panel-body no-pad">
+            <table class="data">
+              <thead><tr><th>File</th><th>DevCo</th><th>Size</th><th>Sheets</th><th>KPIs Mapped</th><th>Status</th><th>Uploaded</th></tr></thead>
+              <tbody>
+                <tr><td><b>roshn_hse_roi_apr26.xlsx</b></td><td>ROSHN</td><td>15.2 MB</td><td>7</td><td>34 of 34</td><td><span class="chip success">✓ Mapped</span></td><td>Today, 08:15</td></tr>
+                <tr><td><b>neom_tabuk_kpi_q2.xlsx</b></td><td>NEOM Tabuk</td><td>8.1 MB</td><td>4</td><td>32 of 34</td><td><span class="chip warn">2 unmapped</span></td><td>Yesterday</td></tr>
+                <tr><td><b>diriyah_safety_apr.xlsx</b></td><td>Diriyah Gate</td><td>4.3 MB</td><td>3</td><td>34 of 34</td><td><span class="chip success">✓ Mapped</span></td><td>Apr 22</td></tr>
+                <tr><td><b>qiddiya_roi_model_2026.xlsx</b></td><td>Qiddiya</td><td>22.8 MB</td><td>12</td><td>28 of 34</td><td><span class="chip warn">Review needed</span></td><td>Apr 21</td></tr>
+                <tr><td><b>redsea_monthly_q2.csv</b></td><td>Red Sea Global</td><td>1.1 MB</td><td>1</td><td>34 of 34</td><td><span class="chip success">✓ Mapped</span></td><td>Apr 20</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== CONSOLIDATION ==================== -->
+      <div class="page" id="page-consolidate">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Consolidated Master KPI Sheet</div>
+            <div class="section-sub">Auto-calculated · April 2026 · 40 DevCo submissions processed</div>
+          </div>
+          <div class="flex gap-8">
+            <select class="btn btn-secondary"><option>April 2026</option><option>March 2026</option><option>Feb 2026</option></select>
+            <button class="btn btn-secondary">📥 Export XLSX</button>
+            <button class="btn btn-primary">⟳ Re-calculate</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" style="grid-template-columns:repeat(5,1fr)">
+          <div class="kpi-card"><div class="kpi-label">Avg LTIFR</div><div class="kpi-value">2.14</div><div class="kpi-trend">▼ 0.3 better</div></div>
+          <div class="kpi-card good"><div class="kpi-label">Avg TRIR</div><div class="kpi-value">4.87</div><div class="kpi-trend">▼ 1.1 better</div></div>
+          <div class="kpi-card warn"><div class="kpi-label">Near-miss Rate</div><div class="kpi-value">124</div><div class="kpi-trend">per 1M hrs</div></div>
+          <div class="kpi-card"><div class="kpi-label">Quality NCR</div><div class="kpi-value">89.2<span class="unit">%</span></div><div class="kpi-trend">▲ Closed on time</div></div>
+          <div class="kpi-card"><div class="kpi-label">Man-hours</div><div class="kpi-value">42.1<span class="unit">M</span></div><div class="kpi-trend">YTD</div></div>
+        </div>
+
+        <div class="panel mb-16">
+          <div class="panel-header">
+            <h3>DevCo × KPI Heatmap</h3>
+            <div style="display:flex;gap:4px;align-items:center;font-size:10px;color:var(--text-3)">
+              Low <div class="heatmap-cell" style="background:rgba(239,68,68,.5);width:14px;height:14px"></div>
+              <div class="heatmap-cell" style="background:rgba(245,158,11,.5);width:14px;height:14px"></div>
+              <div class="heatmap-cell" style="background:rgba(34,197,94,.5);width:14px;height:14px"></div>
+              High
+            </div>
+          </div>
+          <div class="panel-body no-pad" style="overflow:auto">
+            <div id="heatmapGrid" style="padding:14px"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Master Consolidated Sheet (live formulas)</h3>
+            <span class="chip info">Applied: PIF Formulas v3.1</span>
+          </div>
+          <div class="panel-body no-pad">
+            <div class="sheet-grid" id="consolidatedGrid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== QHSE INDEXES ==================== -->
+      <div class="page" id="page-indexes">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">QHSE Indexes Integration</div>
+            <div class="section-sub">Feed consolidated KPIs into the Salama QHSE Indexes module</div>
+          </div>
+          <div class="flex gap-8">
+            <button class="btn btn-secondary">Preview Before Push</button>
+            <button class="btn btn-primary">⟲ Push to QHSE Indexes</button>
+          </div>
+        </div>
+
+        <div class="grid-2 mb-16">
+          <div class="panel">
+            <div class="panel-header"><h3>Integration Mode</h3></div>
+            <div class="panel-body">
+              <label style="display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--accent);background:rgba(78,168,255,.05);border-radius:8px;cursor:pointer;margin-bottom:8px">
+                <input type="radio" name="mode" checked style="margin-top:2px"/>
+                <div><div style="font-weight:700;font-size:13px">Automatic Integration</div><div style="color:var(--text-3);font-size:11px;margin-top:2px">Consolidated results are pushed to QHSE Indexes immediately after calculation</div></div>
+              </label>
+              <label style="display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:8px;cursor:pointer">
+                <input type="radio" name="mode" style="margin-top:2px"/>
+                <div><div style="font-weight:700;font-size:13px">COE Review & Manual Push</div><div style="color:var(--text-3);font-size:11px;margin-top:2px">Require PIF COE team sign-off before values reach QHSE Indexes</div></div>
+              </label>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header"><h3>Current Index Values</h3><span class="chip success">Synced 2 min ago</span></div>
+            <div class="panel-body">
+              <canvas id="indexGauge" height="180"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Mapping Configuration · Reporting Engine → QHSE Indexes Module</h3>
+          </div>
+          <div class="panel-body no-pad">
+            <table class="data">
+              <thead><tr><th>Reporting Engine Output</th><th>→</th><th>QHSE Indexes Field</th><th>Transform</th><th>Last Sync</th><th></th></tr></thead>
+              <tbody>
+                <tr><td><b>HSE Sub-Index</b></td><td>→</td><td>qhse.hse.score</td><td><code>ROUND(×10,1)</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+                <tr><td><b>Quality Sub-Index</b></td><td>→</td><td>qhse.quality.score</td><td><code>ROUND(×10,1)</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+                <tr><td><b>Compliance Sub-Index</b></td><td>→</td><td>qhse.compliance.score</td><td><code>ROUND(×10,1)</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+                <tr><td><b>Total QHSE Index</b></td><td>→</td><td>qhse.master.score</td><td><code>WEIGHTED_AVG</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+                <tr><td><b>LTIFR (per DevCo)</b></td><td>→</td><td>qhse.hse.ltifr.byDevco[]</td><td><code>DIRECT</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+                <tr><td><b>TRIR (per DevCo)</b></td><td>→</td><td>qhse.hse.trir.byDevco[]</td><td><code>DIRECT</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+                <tr><td><b>NCR Close Rate</b></td><td>→</td><td>qhse.quality.ncr.rate</td><td><code>AS_PCT</code></td><td>2 min ago</td><td><span class="chip success">✓ OK</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== AUDIT TRAIL ==================== -->
+      <div class="page" id="page-audit">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Audit Trail & Submission History</div>
+            <div class="section-sub">Every change is time-stamped, signed, and immutable</div>
+          </div>
+          <div class="flex gap-8">
+            <input placeholder="🔍 Search by user, DevCo, KPI..." style="background:var(--panel);padding:8px 12px;border-radius:7px;font-size:12px;border:1px solid var(--border);width:240px"/>
+            <button class="btn btn-secondary">Export Audit Log</button>
+          </div>
+        </div>
+
+        <div class="grid-2 mb-16">
+          <div class="kpi-card"><div class="kpi-label">Events Today</div><div class="kpi-value">1,284</div></div>
+          <div class="kpi-card"><div class="kpi-label">Last 30 Days</div><div class="kpi-value">38.9K</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><h3>Activity Log</h3></div>
+          <div class="panel-body no-pad">
+            <table class="data">
+              <thead><tr><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th><th>Hash</th></tr></thead>
+              <tbody id="auditTable"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== ACCESS CONTROL ==================== -->
+      <div class="page" id="page-access">
+        <div class="flex justify-between items-center mb-12">
+          <div>
+            <div class="section-title">Access Control & Roles</div>
+            <div class="section-sub">Role-based access for PIF COE, DevCos, and auditors</div>
+          </div>
+          <button class="btn btn-primary">+ Invite User</button>
+        </div>
+
+        <div class="grid-2 mb-16">
+          <div class="panel">
+            <div class="panel-header"><h3>Role Matrix</h3></div>
+            <div class="panel-body no-pad">
+              <table class="data">
+                <thead><tr><th>Capability</th><th>COE Admin</th><th>COE Reviewer</th><th>DevCo Admin</th><th>DevCo Submitter</th><th>Auditor</th></tr></thead>
+                <tbody>
+                  <tr><td>Create/Edit Templates</td><td>✓</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+                  <tr><td>Edit Formulas</td><td>✓</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+                  <tr><td>Submit KPIs</td><td>✓</td><td>✗</td><td>✓</td><td>✓</td><td>✗</td></tr>
+                  <tr><td>Upload Excel ROI</td><td>✓</td><td>✗</td><td>✓</td><td>✓</td><td>✗</td></tr>
+                  <tr><td>View Own DevCo Data</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+                  <tr><td>View All DevCo Data</td><td>✓</td><td>✓</td><td>✗</td><td>✗</td><td>✓</td></tr>
+                  <tr><td>Push to QHSE Indexes</td><td>✓</td><td>✓</td><td>✗</td><td>✗</td><td>✗</td></tr>
+                  <tr><td>Access Audit Trail</td><td>✓</td><td>✓</td><td>(own)</td><td>✗</td><td>✓</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-header"><h3>Active Users</h3></div>
+            <div class="panel-body no-pad">
+              <table class="data">
+                <thead><tr><th>User</th><th>Role</th><th>Scope</th><th>Last Active</th></tr></thead>
+                <tbody id="userTable"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast">✓ <span id="toastMsg">Saved successfully</span></div>
+
+<!-- Modal -->
+<div class="modal-backdrop" id="modal">
+  <div class="modal">
+    <div class="modal-header"><h3 id="modalTitle">Publish Template</h3><div class="modal-close" onclick="closeModal()">×</div></div>
+    <div class="modal-body" id="modalBody"></div>
+    <div class="modal-footer" id="modalFooter"></div>
+  </div>
+</div>
+
+<script>
+// ================= DATA =================
+const DEVCOS = [
+  {name:'NEOM',region:'West Coast',proj:23,col:'#4ea8ff',logo:'NE',q:92,h:88,idx:90.1,status:'submitted'},
+  {name:'ROSHN',region:'Central & East',proj:18,col:'#22d3ee',logo:'RO',q:89,h:91,idx:89.8,status:'submitted'},
+  {name:'Diriyah Gate',region:'Central & East',proj:12,col:'#a78bfa',logo:'DG',q:85,h:82,idx:83.2,status:'submitted'},
+  {name:'Qiddiya',region:'Central & East',proj:9,col:'#f59e0b',logo:'QI',q:78,h:74,idx:76.1,status:'flagged'},
+  {name:'Red Sea Global',region:'West Coast',proj:14,col:'#ef4444',logo:'RS',q:91,h:89,idx:89.4,status:'submitted'},
+  {name:'AMAALA',region:'West Coast',proj:7,col:'#22c55e',logo:'AM',q:88,h:86,idx:87.0,status:'submitted'},
+  {name:'NHC',region:'Multi-geography',proj:31,col:'#a78bfa',logo:'NH',q:86,h:84,idx:84.9,status:'submitted'},
+  {name:'King Salman Park',region:'Central & East',proj:6,col:'#22d3ee',logo:'KS',q:90,h:88,idx:88.8,status:'in_progress'},
+  {name:'SEVEN',region:'Multi-geography',proj:11,col:'#f59e0b',logo:'SE',q:83,h:80,idx:81.2,status:'in_progress'},
+  {name:'Boutique Group',region:'Central & East',proj:5,col:'#4ea8ff',logo:'BG',q:87,h:85,idx:86.0,status:'submitted'},
+  {name:'Cruise Saudi',region:'West Coast',proj:4,col:'#22c55e',logo:'CS',q:84,h:86,idx:84.9,status:'not_started'},
+  {name:'Dan Company',region:'Multi-geography',proj:8,col:'#ef4444',logo:'DA',q:80,h:77,idx:78.4,status:'in_progress'}
+];
+
+const TEMPLATES = [
+  {name:'QHSE Monthly Submission',ver:'v2.5',cat:'Quality + HSE',devcos:47,fields:34,status:'published',icon:'◫',updated:'2 days ago'},
+  {name:'HSE Quarterly Review',ver:'v1.8',cat:'HSE',devcos:47,fields:22,status:'published',icon:'🛡',updated:'1 week ago'},
+  {name:'Quality Audit Submission',ver:'v3.1',cat:'Quality',devcos:47,fields:28,status:'published',icon:'✓',updated:'4 days ago'},
+  {name:'Environmental Compliance',ver:'v1.2',cat:'Compliance',devcos:32,fields:18,status:'published',icon:'🌿',updated:'Today'},
+  {name:'Project Risk Assessment',ver:'v2.0',cat:'Risk',devcos:47,fields:25,status:'published',icon:'⚠',updated:'2 weeks ago'},
+  {name:'Incident Report Template',ver:'v4.2',cat:'HSE',devcos:47,fields:40,status:'published',icon:'!',updated:'Today'},
+  {name:'Training & Competency',ver:'v1.0',cat:'Quality',devcos:47,fields:15,status:'published',icon:'🎓',updated:'1 month ago'},
+  {name:'Monthly Man-hours Report',ver:'v2.3',cat:'HSE',devcos:47,fields:8,status:'published',icon:'⧖',updated:'3 days ago'},
+  {name:'Contractor Evaluation',ver:'v1.5',cat:'Quality',devcos:38,fields:32,status:'published',icon:'👥',updated:'1 week ago'},
+  {name:'Near-miss Reporting v3',ver:'v3.0',cat:'HSE',devcos:47,fields:12,status:'draft',icon:'◯',updated:'Today'},
+  {name:'Supply-chain ESG KPIs',ver:'v0.9',cat:'Compliance',devcos:47,fields:20,status:'draft',icon:'⚙',updated:'Yesterday'},
+  {name:'Legacy HSE Form 2024',ver:'v1.0',cat:'HSE',devcos:0,fields:18,status:'archived',icon:'📁',updated:'6 months ago'}
+];
+
+const FORMULAS = [
+  {name:'LTIFR',cat:'HSE',ver:'v3.1',status:'active'},
+  {name:'TRIR',cat:'HSE',ver:'v2.4',status:'active'},
+  {name:'Fatality Rate',cat:'HSE',ver:'v1.0',status:'active'},
+  {name:'Severity Rate',cat:'HSE',ver:'v2.1',status:'active'},
+  {name:'Near-miss Ratio',cat:'HSE',ver:'v1.8',status:'active'},
+  {name:'NCR Close Rate',cat:'Quality',ver:'v2.0',status:'active'},
+  {name:'First-time Quality',ver:'v1.5',cat:'Quality',status:'active'},
+  {name:'Rework Cost Ratio',cat:'Quality',ver:'v1.2',status:'active'},
+  {name:'Audit Findings Trend',cat:'Quality',ver:'v2.2',status:'active'},
+  {name:'Compliance Score',cat:'Compliance',ver:'v1.0',status:'active'},
+  {name:'Training Coverage',cat:'Quality',ver:'v1.0',status:'draft'}
+];
+
+const KPIS = [
+  {code:'LTI',name:'Lost-Time Injuries',unit:'count',cat:'hse'},
+  {code:'LTIFR',name:'LTI Frequency Rate',unit:'per 1M hrs',cat:'hse',formula:true},
+  {code:'TRIR',name:'Total Recordable IR',unit:'per 1M hrs',cat:'hse',formula:true},
+  {code:'HRS',name:'Total Man-hours Worked',unit:'hours',cat:'hse'},
+  {code:'NM',name:'Near-miss Count',unit:'count',cat:'hse'},
+  {code:'NCR',name:'Non-Conformance Reports',unit:'count',cat:'qual'},
+  {code:'NCR%',name:'NCR Close Rate',unit:'%',cat:'qual',formula:true},
+  {code:'FTQ',name:'First-time Quality %',unit:'%',cat:'qual'},
+  {code:'RWK',name:'Rework Cost',unit:'SAR',cat:'qual'},
+  {code:'AUD',name:'Audit Findings',unit:'count',cat:'qual'}
+];
+
+// ================= STATE =================
+let currentPage='dashboard';
+let selectedCell=null;
+
+// ================= NAV =================
+document.querySelectorAll('.nav-item').forEach(n=>{
+  n.addEventListener('click',()=>showPage(n.dataset.page));
+});
+function showPage(p){
+  currentPage=p;
+  document.querySelectorAll('.page').forEach(el=>el.classList.remove('active'));
+  document.getElementById('page-'+p).classList.add('active');
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.page===p));
+  const titles={dashboard:'Dashboard',templates:'KPI Templates',builder:'Template Builder',formulas:'Formula Engine',submissions:'DevCo Submissions',submit:'Submit Monthly KPI',upload:'Upload Excel / ROI',consolidate:'Master KPI Sheet',indexes:'QHSE Indexes',audit:'Audit Trail',access:'Access Control'};
+  document.getElementById('crumbCurrent').textContent=titles[p]||p;
+  // re-render heavy ones when entering
+  if(p==='consolidate')renderHeatmap();
+  if(p==='indexes')drawIndexGauge();
+  window.scrollTo(0,0);
+}
+
+function switchRole(r,btn){
+  document.querySelectorAll('.role-switch button').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const u=document.getElementById('userName'),a=document.getElementById('userAvatar'),ro=document.getElementById('userRole');
+  if(r==='coe'){u.textContent='Sara Al-Harbi';a.textContent='SA';ro.textContent='PIF COE · Admin'}
+  if(r==='devco'){u.textContent='Fahad Al-Ghamdi';a.textContent='FG';ro.textContent='ROSHN · HSE Manager'}
+  if(r==='exec'){u.textContent='Dr. Khalid Al-Saud';a.textContent='KS';ro.textContent='PIF Executive'}
+  toast('Switched role: '+ro.textContent);
+}
+
+// ================= RENDER: DASHBOARD =================
+function renderTopDevcos(){
+  const t=document.getElementById('topDevcos');
+  const sorted=[...DEVCOS].sort((a,b)=>b.idx-a.idx).slice(0,8);
+  t.innerHTML=sorted.map(d=>{
+    const logo=`<div class="devco-logo" style="width:26px;height:26px;font-size:10px;background:${d.col}">${d.logo}</div>`;
+    return `<tr>
+      <td><div class="flex items-center gap-8">${logo}<b>${d.name}</b></div></td>
+      <td>${d.proj}</td>
+      <td>${d.q}</td>
+      <td>${d.h}</td>
+      <td><b>${d.idx.toFixed(1)}</b> <span class="chip ${d.idx>=85?'success':d.idx>=75?'warn':'danger'}" style="margin-left:4px">${d.idx>=85?'▲':'▼'}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function drawTrendChart(){
+  const ctx=document.getElementById('trendChart');if(!ctx)return;
+  new Chart(ctx,{type:'line',data:{
+    labels:['May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr'],
+    datasets:[{label:'Quality Index',data:[82,83,84,83,85,86,85,86,86,87,87,87.4],borderColor:'#4ea8ff',backgroundColor:'rgba(78,168,255,.12)',fill:true,tension:.35,pointRadius:0,pointHoverRadius:4,borderWidth:2},
+             {label:'HSE Index',data:[79,81,83,82,84,85,84,85,85,86,86,86.9],borderColor:'#22d3ee',backgroundColor:'rgba(34,211,238,.06)',fill:true,tension:.35,pointRadius:0,borderWidth:2}]},
+    options:{plugins:{legend:{labels:{color:'#9aa3c7',boxWidth:10,boxHeight:10,padding:12,font:{size:11}}}},scales:{x:{ticks:{color:'#6b7398',font:{size:10}},grid:{color:'#1a2040'}},y:{ticks:{color:'#6b7398',font:{size:10}},grid:{color:'#1a2040'},min:70,max:95}},responsive:true,maintainAspectRatio:false}});
+}
+function drawStatusChart(){
+  const ctx=document.getElementById('statusChart');if(!ctx)return;
+  new Chart(ctx,{type:'doughnut',data:{labels:['Submitted','Pending','In Progress','Not Started'],datasets:[{data:[40,7,4,3],backgroundColor:['#22c55e','#f59e0b','#4ea8ff','#6b7398'],borderColor:'#141a2e',borderWidth:2}]},options:{plugins:{legend:{position:'right',labels:{color:'#9aa3c7',font:{size:11},boxWidth:10,boxHeight:10,padding:10}}},cutout:'65%',maintainAspectRatio:false}});
+}
+function drawIndexComp(){
+  const ctx=document.getElementById('indexComp');if(!ctx)return;
+  new Chart(ctx,{type:'bar',data:{labels:['HSE (40%)','Quality (40%)','Compliance (20%)'],datasets:[{data:[86.9,87.5,88.1],backgroundColor:['#4ea8ff','#22d3ee','#a78bfa'],borderRadius:4}]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#6b7398'},grid:{color:'#1a2040'},max:100},y:{ticks:{color:'#9aa3c7'},grid:{display:false}}},maintainAspectRatio:false}});
+}
+function drawIndexGauge(){
+  const ctx=document.getElementById('indexGauge');if(!ctx)return;
+  new Chart(ctx,{type:'bar',data:{labels:['HSE','Quality','Compliance','Total QHSE'],datasets:[{label:'Current',data:[86.9,87.5,88.1,87.4],backgroundColor:['#4ea8ff','#22d3ee','#a78bfa','#22c55e'],borderRadius:6},{label:'Target',data:[90,90,90,90],backgroundColor:'rgba(255,255,255,.08)',borderRadius:6}]},options:{plugins:{legend:{labels:{color:'#9aa3c7',font:{size:11}}}},scales:{x:{ticks:{color:'#9aa3c7'},grid:{display:false}},y:{ticks:{color:'#6b7398'},grid:{color:'#1a2040'},max:100}},maintainAspectRatio:false}});
+}
+
+// ================= RENDER: TEMPLATES =================
+function renderTemplates(){
+  const el=document.getElementById('tmplList');
+  el.innerHTML=TEMPLATES.map(t=>{
+    const color=t.status==='published'?'success':t.status==='draft'?'warn':'neutral';
+    return `<div class="tmpl-card" onclick="showPage('builder')">
+      <div class="flex justify-between">
+        <div class="tmpl-icon">${t.icon}</div>
+        <span class="chip ${color}"><span class="dot"></span>${t.status.toUpperCase()}</span>
+      </div>
+      <div class="tmpl-title">${t.name}</div>
+      <div class="tmpl-meta">${t.ver} · ${t.cat} · ${t.updated}</div>
+      <div class="tmpl-stats">
+        <div class="s"><b>${t.devcos}</b>DevCos assigned</div>
+        <div class="s"><b>${t.fields}</b>KPI fields</div>
+        <div class="s"><b>${t.status==='published'?Math.floor(Math.random()*40)+5:0}</b>submissions</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ================= RENDER: FORMULA TABLE =================
+function renderFormulas(){
+  const t=document.getElementById('formulaTable');
+  t.innerHTML=FORMULAS.map(f=>`<tr>
+    <td><b>${f.name}</b></td>
+    <td><span class="chip ${f.cat==='HSE'?'danger':f.cat==='Quality'?'info':'violet'}">${f.cat}</span></td>
+    <td>${f.ver}</td>
+    <td><span class="chip ${f.status==='active'?'success':'warn'}"><span class="dot"></span>${f.status}</span></td>
+  </tr>`).join('');
+}
+
+// ================= RENDER: SUBMISSIONS =================
+function renderSubmissions(){
+  const t=document.getElementById('submissionsTable');
+  const methodIcons={excel:'⇪ Excel ROI',native:'⊞ Native',hybrid:'⊞ + ⇪'};
+  const statusMap={submitted:{c:'success',l:'Submitted & Locked'},in_progress:{c:'info',l:'In Progress'},not_started:{c:'neutral',l:'Not Started'},flagged:{c:'danger',l:'Flagged · Review'}};
+  t.innerHTML=DEVCOS.map((d,i)=>{
+    const m=i%3===0?'excel':(i%3===1?'native':'hybrid');
+    const st=statusMap[d.status];
+    const logo=`<div class="devco-logo" style="width:28px;height:28px;font-size:10px;background:${d.col}">${d.logo}</div>`;
+    return `<tr>
+      <td><div class="flex items-center gap-8">${logo}<b>${d.name}</b></div></td>
+      <td>${d.region}</td>
+      <td>${d.proj}</td>
+      <td><span class="chip neutral">${methodIcons[m]}</span></td>
+      <td><span class="chip ${st.c}"><span class="dot"></span>${st.l}</span></td>
+      <td>${d.status==='submitted'?'Apr '+(20+i%5)+', '+(['09:20','11:42','14:08','16:30','08:15'][i%5]):'—'}</td>
+      <td><b>${d.status==='submitted'||d.status==='flagged'?d.idx.toFixed(1):'—'}</b></td>
+      <td><button class="btn btn-ghost" onclick="showPage('consolidate')">View →</button></td>
+    </tr>`;
+  }).join('');
+}
+
+// ================= SPREADSHEET =================
+function buildSheet(containerId, config){
+  const cfg=config||{};
+  const rows=cfg.rows||25, cols=cfg.cols||8;
+  const data=cfg.data||{};
+  const formulas=cfg.formulas||{};
+  const locked=cfg.locked||{};
+  const headers=cfg.headers||{};
+  const errors=cfg.errors||{};
+  const colLabels=['A','B','C','D','E','F','G','H','I','J','K','L'];
+
+  let html='<table class="sheet"><thead><tr><th class="row-head"></th>';
+  for(let c=0;c<cols;c++)html+='<th>'+colLabels[c]+'</th>';
+  html+='</tr></thead><tbody>';
+  for(let r=1;r<=rows;r++){
+    html+='<tr><td class="row-head">'+r+'</td>';
+    for(let c=0;c<cols;c++){
+      const addr=colLabels[c]+r;
+      const cls=[];
+      if(headers[addr])cls.push('header-cell');
+      if(formulas[addr])cls.push('formula');
+      if(locked[addr])cls.push('locked');
+      if(errors[addr])cls.push('error');
+      const val=data[addr]||'';
+      html+=`<td class="${cls.join(' ')}" data-addr="${addr}"><input value="${val}" data-addr="${addr}" ${locked[addr]?'readonly':''}/></td>`;
+    }
+    html+='</tr>';
+  }
+  html+='</tbody></table>';
+  document.getElementById(containerId).innerHTML=html;
+
+  // selection
+  document.querySelectorAll('#'+containerId+' td input').forEach(inp=>{
+    inp.addEventListener('focus',e=>{
+      document.querySelectorAll('#'+containerId+' td').forEach(td=>td.classList.remove('selected'));
+      const td=e.target.parentElement;td.classList.add('selected');
+      const addr=e.target.dataset.addr;
+      if(containerId==='sheetGrid'){
+        document.getElementById('cellRef').textContent=addr;
+        document.getElementById('formulaInput').value=formulas[addr]||e.target.value;
+      }
+    });
+  });
+}
+
+function loadBuilderSheet(){
+  const data={
+    B2:'QHSE MONTHLY SUBMISSION TEMPLATE v2.5',
+    B4:'DevCo Name:', C4:'[Auto-filled]',
+    E4:'Reporting Month:', F4:'April 2026',
+    B5:'Project(s):', C5:'[Multi-select]',
+    E5:'Total Man-hours:', F5:'1,482,310',
+    // Section: HSE
+    B7:'SECTION 1 — HSE INDICATORS',
+    A8:'KPI', B8:'Code', C8:'Value', D8:'Unit', E8:'Threshold', F8:'Status', G8:'Trend',
+    A9:'Lost Time Injuries', B9:'LTI', C9:'', D9:'count', E9:'=0 target',
+    A10:'Total Recordable Injuries', B10:'TRI', C10:'', D10:'count', E10:'<10',
+    A11:'Fatalities', B11:'FAT', C11:'0', D11:'count', E11:'0 mandatory',
+    A12:'LTIFR', B12:'LTIFR', C12:'=ROUND(C9*1000000/F5,2)', D12:'per 1M hrs', E12:'<3.0',
+    A13:'TRIR', B13:'TRIR', C13:'=ROUND(C10*1000000/F5,2)', D13:'per 1M hrs', E13:'<5.0',
+    A14:'Near-miss Reports', B14:'NM', C14:'', D14:'count', E14:'>50',
+    A15:'First-Aid Cases', B15:'FAC', C15:'', D15:'count',
+    B17:'SECTION 2 — QUALITY INDICATORS',
+    A18:'KPI', B18:'Code', C18:'Value', D18:'Unit', E18:'Threshold', F18:'Status',
+    A19:'Non-Conformance Reports', B19:'NCR', C19:'', D19:'count',
+    A20:'NCR Close Rate', B20:'NCR%', C20:'=ROUND((C19-C21)/C19*100,1)', D20:'%', E20:'>85%',
+    A21:'Open NCRs', B21:'NCR_OPEN', C21:'', D21:'count',
+    A22:'First-Time Quality', B22:'FTQ', C22:'', D22:'%', E22:'>95%',
+    A23:'Rework Cost', B23:'RWK', C23:'', D23:'SAR',
+  };
+  const formulas={C12:true,C13:true,C20:true};
+  const locked={F5:true,B12:true,B13:true,B20:true,F4:true};
+  const headers={B2:true,B7:true,B17:true,A8:true,B8:true,C8:true,D8:true,E8:true,F8:true,G8:true,A18:true,B18:true,C18:true,D18:true,E18:true,F18:true};
+  buildSheet('sheetGrid',{rows:25,cols:7,data,formulas,locked,headers});
+}
+
+function loadSubmitSheet(){
+  const data={
+    B2:'ROSHN · APRIL 2026 QHSE SUBMISSION',
+    B4:'DevCo:', C4:'ROSHN',
+    E4:'Month:', F4:'April 2026',
+    B5:'Projects:', C5:'Sedra, Warefa, Alarous, Marafy',
+    E5:'Total Man-hours:', F5:'1,482,310',
+    B7:'SECTION 1 — HSE INDICATORS',
+    A8:'KPI', B8:'Code', C8:'Value', D8:'Unit', E8:'Thresh', F8:'Status', G8:'Notes',
+    A9:'Lost Time Injuries', B9:'LTI', C9:'3', D9:'count', E9:'0 target', F9:'⚠',
+    A10:'Total Recordable Injuries', B10:'TRI', C10:'8', D10:'count',
+    A11:'Fatalities', B11:'FAT', C11:'0', D11:'count', F11:'✓',
+    A12:'LTIFR', B12:'LTIFR', C12:'2.02', D12:'per 1M hrs', E12:'<3.0', F12:'✓',
+    A13:'TRIR', B13:'TRIR', C13:'5.40', D13:'per 1M hrs', E13:'<5.0', F13:'⚠',
+    A14:'Near-miss Reports', B14:'NM', C14:'142', D14:'count', F14:'✓',
+    A15:'First-Aid Cases', B15:'FAC', C15:'24', D15:'count',
+    B17:'SECTION 2 — QUALITY INDICATORS',
+    A18:'KPI', B18:'Code', C18:'Value', D18:'Unit', E18:'Thresh', F18:'Status',
+    A19:'Non-Conformance Reports', B19:'NCR', C19:'47', D19:'count',
+    A20:'NCR Close Rate', B20:'NCR%', C20:'91.5', D20:'%', E20:'>85%', F20:'✓',
+    A21:'Open NCRs', B21:'NCR_OPEN', C21:'4', D21:'count',
+    A22:'First-Time Quality', B22:'FTQ', C22:'94.2', D22:'%', E22:'>95%', F22:'⚠',
+    A23:'Rework Cost', B23:'RWK', C23:'485,200', D23:'SAR'
+  };
+  const formulas={C12:true,C13:true,C20:true};
+  const locked={C4:true,F4:true,B12:true,B13:true,B20:true,B9:true,B10:true,B11:true};
+  const headers={B2:true,B7:true,B17:true,A8:true,B8:true,C8:true,D8:true,E8:true,F8:true,G8:true,A18:true,B18:true,C18:true,D18:true,E18:true,F18:true};
+  const errors={C9:true,C13:true,C22:true};
+  buildSheet('submitGrid',{rows:25,cols:7,data,formulas,locked,headers,errors});
+}
+
+function loadConsolidatedSheet(){
+  const data={
+    B2:'CONSOLIDATED QHSE MASTER — APRIL 2026',
+    A4:'DevCo', B4:'LTI', C4:'TRI', D4:'Hours', E4:'LTIFR', F4:'TRIR', G4:'NCR%', H4:'QHSE Index'
+  };
+  DEVCOS.forEach((d,i)=>{
+    const row=5+i;
+    data['A'+row]=d.name;
+    data['B'+row]=Math.floor(Math.random()*6);
+    data['C'+row]=Math.floor(Math.random()*15)+2;
+    data['D'+row]=(Math.random()*2+1).toFixed(2)+'M';
+    data['E'+row]=(Math.random()*4+0.5).toFixed(2);
+    data['F'+row]=(Math.random()*6+2).toFixed(2);
+    data['G'+row]=(80+Math.random()*15).toFixed(1)+'%';
+    data['H'+row]=d.idx.toFixed(1);
+  });
+  // Totals row
+  const tr=5+DEVCOS.length;
+  data['A'+tr]='▼ PIF TOTAL (weighted)';
+  data['B'+tr]='=SUM(B5:B'+(tr-1)+')';
+  data['E'+tr]='2.14';
+  data['F'+tr]='4.87';
+  data['G'+tr]='89.2%';
+  data['H'+tr]='87.4';
+  const formulas={};['E','F','G','H'].forEach(c=>{for(let i=5;i<=tr;i++)formulas[c+i]=true;});
+  const headers={B2:true,A4:true,B4:true,C4:true,D4:true,E4:true,F4:true,G4:true,H4:true};
+  headers['A'+tr]=true;headers['B'+tr]=true;headers['C'+tr]=true;headers['D'+tr]=true;headers['E'+tr]=true;headers['F'+tr]=true;headers['G'+tr]=true;headers['H'+tr]=true;
+  const locked={};for(let c=0;c<8;c++)for(let r=4;r<=tr;r++)locked['ABCDEFGH'[c]+r]=true;
+  buildSheet('consolidatedGrid',{rows:tr+2,cols:8,data,formulas,locked,headers});
+}
+
+// ================= HEATMAP =================
+function renderHeatmap(){
+  const kpiCodes=['LTIFR','TRIR','NCR%','FTQ','NM','RWK','AUD','TRN'];
+  const cont=document.getElementById('heatmapGrid');
+  let html='<div style="display:flex;gap:4px;padding-left:168px;margin-bottom:4px">';
+  kpiCodes.forEach(k=>html+='<div style="width:44px;text-align:center;font-size:10px;color:var(--text-3);font-weight:700">'+k+'</div>');
+  html+='</div>';
+  DEVCOS.forEach((d,i)=>{
+    html+='<div style="display:flex;gap:4px;align-items:center;margin-bottom:3px"><div style="width:164px;font-size:11px;color:var(--text);display:flex;align-items:center;gap:6px"><div class="devco-logo" style="width:20px;height:20px;font-size:8px;background:'+d.col+'">'+d.logo+'</div>'+d.name+'</div>';
+    kpiCodes.forEach((k,j)=>{
+      const v=Math.floor(40+Math.random()*60);
+      const color=v>=80?'rgba(34,197,94,'+(v/100)+')':v>=60?'rgba(245,158,11,'+(v/100)+')':'rgba(239,68,68,'+(v/100)+')';
+      const textCol=v>=75?'#0a0e1a':'#fff';
+      html+='<div class="heatmap-cell" style="width:44px;background:'+color+';color:'+textCol+'">'+v+'</div>';
+    });
+    html+='</div>';
+  });
+  cont.innerHTML=html;
+}
+
+// ================= AUDIT TABLE =================
+function renderAudit(){
+  const events=[
+    ['2026-04-24 09:42:11','mohammed.otaibi@neom.sa','SUBMIT_LOCKED','QHSE-APR-NEOM-TBK','Template v2.5 · 34 fields · hash: 0x8f2a','10.42.1.88','sha256:8f2a...c91e'],
+    ['2026-04-24 09:42:08','mohammed.otaibi@neom.sa','VALIDATE','QHSE-APR-NEOM-TBK','All 34 fields passed validation','10.42.1.88','sha256:7e1b...f22d'],
+    ['2026-04-24 09:38:22','mohammed.otaibi@neom.sa','EDIT_FIELD','NEOM_Tabuk.LTIFR','2.41 → 2.38 (recalc)','10.42.1.88','sha256:a14f...22b9'],
+    ['2026-04-24 08:15:44','fahad.ghamdi@roshn.sa','UPLOAD_EXCEL','ROSHN-APR-ROI','roshn_hse_roi_apr26.xlsx · 15.2MB','10.42.2.19','sha256:bb21...9e02'],
+    ['2026-04-24 08:15:40','fahad.ghamdi@roshn.sa','AUTO_MAP','34 fields','92% confidence · all fields mapped','10.42.2.19','sha256:11dc...4401'],
+    ['2026-04-23 16:20:15','system','VALIDATION_WARNING','DIRIYAH-APR','LTIFR=8.4 exceeds threshold 5.0 · alert sent','—','sha256:f3e1...8821'],
+    ['2026-04-23 14:05:33','sara.harbi@pif.sa','PUBLISH_TEMPLATE','QHSE-MONTHLY-v2.5','Added 4 environmental KPIs · v2.4→v2.5','10.40.0.5','sha256:ca11...7782'],
+    ['2026-04-23 13:50:20','sara.harbi@pif.sa','EDIT_FORMULA','LTIFR','Threshold: 5.0→3.0 (stricter) · requires COE sign-off','10.40.0.5','sha256:33fb...aa14'],
+    ['2026-04-22 11:02:18','auditor@ey.sa','VIEW_AUDIT','QIDDIYA-MAR','Read-only access · 1 hr session','10.99.1.2','sha256:77cc...f009'],
+    ['2026-04-22 10:45:00','system','CRITICAL_KPI','QIDDIYA-APR','TRIR=9.2 breaches critical threshold 8.0','—','sha256:09e4...1aa2'],
+    ['2026-04-21 17:30:44','ahmed.jaber@amaala.sa','SAVE_DRAFT','AMAALA-APR','Draft auto-saved · 18/34 fields','10.42.3.91','sha256:21ff...cc10']
+  ];
+  document.getElementById('auditTable').innerHTML=events.map(e=>{
+    const actionColor={SUBMIT_LOCKED:'success',VALIDATE:'success',EDIT_FIELD:'info',UPLOAD_EXCEL:'info',AUTO_MAP:'violet',VALIDATION_WARNING:'warn',PUBLISH_TEMPLATE:'success',EDIT_FORMULA:'violet',VIEW_AUDIT:'neutral',CRITICAL_KPI:'danger',SAVE_DRAFT:'neutral'}[e[2]]||'neutral';
+    return '<tr><td style="font-family:monospace;font-size:11px">'+e[0]+'</td><td style="font-size:11px">'+e[1]+'</td><td><span class="chip '+actionColor+'">'+e[2]+'</span></td><td><code style="font-size:11px">'+e[3]+'</code></td><td style="font-size:11px;color:var(--text-2)">'+e[4]+'</td><td style="font-size:11px;color:var(--text-3)">'+e[5]+'</td><td style="font-family:monospace;font-size:10px;color:var(--text-3)">'+e[6]+'</td></tr>';
+  }).join('');
+}
+
+// ================= USER TABLE =================
+function renderUsers(){
+  const users=[
+    ['Sara Al-Harbi','sara.harbi@pif.sa','COE Admin','All DevCos',' 2 min ago'],
+    ['Mohammed Al-Otaibi','mohammed.otaibi@neom.sa','DevCo Admin','NEOM','3 min ago'],
+    ['Fahad Al-Ghamdi','fahad.ghamdi@roshn.sa','DevCo Admin','ROSHN','8 min ago'],
+    ['Dr. Khalid Al-Saud','k.saud@pif.sa','Executive','All DevCos','1 hr ago'],
+    ['Layla Al-Zahrani','layla.z@pif.sa','COE Reviewer','All DevCos','22 min ago'],
+    ['Ahmed Jaber','ahmed.jaber@amaala.sa','DevCo Submitter','AMAALA','Yesterday'],
+    ['E&Y Auditor','auditor@ey.sa','External Auditor','Read-only','2 days ago']
+  ];
+  document.getElementById('userTable').innerHTML=users.map(u=>{
+    const init=u[0].split(' ').map(s=>s[0]).slice(0,2).join('');
+    return '<tr><td><div class="flex items-center gap-8"><div class="avatar" style="width:26px;height:26px;font-size:10px">'+init+'</div><div><b>'+u[0]+'</b><div style="font-size:10px;color:var(--text-3)">'+u[1]+'</div></div></div></td><td><span class="chip info">'+u[2]+'</span></td><td>'+u[3]+'</td><td style="color:var(--text-3);font-size:11px">'+u[4]+'</td></tr>';
+  }).join('');
+}
+
+// ================= FILE UPLOAD =================
+function handleFile(e){
+  const file=e.target.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=(ev)=>{
+    try{
+      const data=new Uint8Array(ev.target.result);
+      const wb=XLSX.read(data,{type:'array'});
+      const sheet=wb.Sheets[wb.SheetNames[0]];
+      const rows=XLSX.utils.sheet_to_json(sheet,{header:1,defval:''}).slice(0,15);
+      document.getElementById('uploadResult').style.display='block';
+      document.getElementById('uploadExamples').style.display='none';
+      document.getElementById('fileInfo').innerHTML=`
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px">
+          <div><div class="kpi-label">Filename</div><b>${file.name}</b></div>
+          <div><div class="kpi-label">Size</div><b>${(file.size/1024/1024).toFixed(2)} MB</b></div>
+          <div><div class="kpi-label">Sheets</div><b>${wb.SheetNames.length}</b></div>
+          <div><div class="kpi-label">Rows parsed</div><b>${rows.length}+ in ${wb.SheetNames[0]}</b></div>
+          <div style="grid-column:span 2"><div class="kpi-label">Sheet names</div><div>${wb.SheetNames.map(n=>'<span class="chip neutral" style="margin-right:4px">'+n+'</span>').join('')}</div></div>
+        </div>`;
+      renderPreview(rows);
+      buildMapping(rows);
+      toast('✓ File parsed · mapping to PIF KPIs');
+    }catch(err){
+      toast('Error parsing file: '+err.message);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function renderPreview(rows){
+  const t=document.getElementById('previewTable');
+  if(!rows.length){t.innerHTML='';return;}
+  const maxCols=Math.max(...rows.map(r=>r.length));
+  let html='<thead><tr><th>#</th>';
+  for(let i=0;i<maxCols;i++)html+='<th>'+String.fromCharCode(65+i)+'</th>';
+  html+='</tr></thead><tbody>';
+  rows.forEach((r,i)=>{
+    html+='<tr><td style="color:var(--text-3)">'+(i+1)+'</td>';
+    for(let j=0;j<maxCols;j++)html+='<td style="font-size:11px">'+(r[j]!==undefined?r[j]:'')+'</td>';
+    html+='</tr>';
+  });
+  html+='</tbody>';
+  t.innerHTML=html;
+}
+
+function buildMapping(rows){
+  const headers=rows[0]||[];
+  const samples=rows[1]||[];
+  const guesses=[
+    {kw:['lost','lti','injur'],kpi:'LTIFR · LTI Frequency Rate',conf:96},
+    {kw:['trir','recordable','trif'],kpi:'TRIR · Total Recordable Rate',conf:92},
+    {kw:['near','miss'],kpi:'NM · Near-miss Count',conf:88},
+    {kw:['hour','manhour','man-hour'],kpi:'HRS · Total Man-hours',conf:98},
+    {kw:['ncr','non-conf','nonconform'],kpi:'NCR · Non-Conformance',conf:94},
+    {kw:['close','closure'],kpi:'NCR% · NCR Close Rate',conf:82},
+    {kw:['quality','ftq','first-time'],kpi:'FTQ · First-time Quality',conf:86},
+    {kw:['rework','rwk'],kpi:'RWK · Rework Cost',conf:90},
+    {kw:['fatal'],kpi:'FAT · Fatalities',conf:99}
+  ];
+  const mapRows=headers.map((h,i)=>{
+    const hl=String(h||'').toLowerCase();
+    let best={kpi:'Unmapped',conf:0};
+    guesses.forEach(g=>{if(g.kw.some(k=>hl.includes(k))&&g.conf>best.conf)best=g;});
+    const sample=samples[i]!==undefined?String(samples[i]).substring(0,20):'—';
+    const conf=best.conf;
+    const confCol=conf>=90?'success':conf>=70?'warn':conf>0?'info':'neutral';
+    return `<tr><td><b>${h||'(empty)'}</b></td><td style="color:var(--text-2);font-size:11px">${sample}</td><td>${best.kpi}</td><td><span class="chip ${confCol}">${conf?conf+'%':'—'}</span></td><td><button class="btn btn-ghost">Edit →</button></td></tr>`;
+  });
+  document.getElementById('mapTable').querySelector('tbody').innerHTML=mapRows.join('');
+  const mapped=mapRows.filter(r=>!r.includes('Unmapped')).length;
+  document.getElementById('mappingInfo').innerHTML=`
+    <div style="font-size:12px">Auto-mapped <b>${mapped}</b> of <b>${headers.length}</b> columns to PIF KPI schema.</div>
+    <div class="progress" style="margin-top:10px"><div class="progress-bar" style="width:${Math.round(mapped/Math.max(headers.length,1)*100)}%"></div></div>
+    <div style="font-size:11px;color:var(--text-3);margin-top:10px">Unmapped columns can be manually assigned or ignored. Mappings are saved to your DevCo profile for future uploads.</div>
+    <div style="margin-top:14px">
+      <div class="chip success" style="margin-right:4px">✓ Data types detected</div>
+      <div class="chip info">✓ Formulas preserved</div>
+      <div class="chip violet" style="margin-left:4px">✓ AI-assisted</div>
+    </div>`;
+}
+
+// ================= MODAL =================
+function publishTemplate(){
+  document.getElementById('modalTitle').textContent='Publish Template v2.5';
+  document.getElementById('modalBody').innerHTML=`
+    <div class="field"><label>Release Notes</label><textarea rows="3" placeholder="Describe changes for DevCos...">Added 4 environmental KPIs. Tightened LTIFR threshold 5.0→3.0.</textarea></div>
+    <div class="field"><label>Apply To</label><select><option>All 47 DevCos</option><option>Central & East DevCos only</option><option>West Coast DevCos only</option><option>Selected DevCos...</option></select></div>
+    <div class="field"><label>Effective Date</label><input type="date" value="2026-05-01" /></div>
+    <div class="field"><label>Notification</label>
+      <label style="display:block;font-size:12px;color:var(--text);text-transform:none"><input type="checkbox" checked/> Email all DevCo admins</label>
+      <label style="display:block;font-size:12px;color:var(--text);text-transform:none;margin-top:4px"><input type="checkbox" checked/> In-app announcement</label>
+      <label style="display:block;font-size:12px;color:var(--text);text-transform:none;margin-top:4px"><input type="checkbox"/> Require COE sign-off before DevCo access</label>
+    </div>
+    <div style="background:rgba(245,158,11,.08);border-left:3px solid var(--warning);padding:10px;border-radius:6px;font-size:12px;margin-top:10px">
+      <b>⚠ This is a major version</b> — DevCos currently filling v2.4 will be prompted to migrate or continue with frozen version.
+    </div>`;
+  document.getElementById('modalFooter').innerHTML=`
+    <button class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+    <button class="btn btn-primary" onclick="closeModal();toast('✓ Template v2.5 published · 47 DevCos notified')">Publish & Notify</button>`;
+  document.getElementById('modal').classList.add('active');
+}
+function saveDraft(){toast('✓ Draft saved · version v2.5-rc4');}
+function addFormula(){document.getElementById('formulaInput').focus();toast('Click a cell, then type =FORMULA(...)');}
+function addValidation(){toast('Select a cell to add validation rules');}
+function lockCells(){toast('✓ Selected cells locked · only COE can edit');}
+function insertRow(){toast('+ Row inserted');}
+function insertCol(){toast('+ Column inserted');}
+function closeModal(){document.getElementById('modal').classList.remove('active')}
+
+function toast(msg){const t=document.getElementById('toast');document.getElementById('toastMsg').textContent=msg.replace(/^✓\s*/,'');t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600);}
+
+// Drag drop
+const dz=document.getElementById('dropzone');
+['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add('active')}));
+['dragleave','drop'].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove('active')}));
+dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f){document.getElementById('fileInput').files=e.dataTransfer.files;handleFile({target:{files:[f]}});}});
+
+// Formula bar update
+document.getElementById('formulaInput').addEventListener('keydown',e=>{
+  if(e.key==='Enter'){
+    const ref=document.getElementById('cellRef').textContent;
+    const inp=document.querySelector('#sheetGrid input[data-addr="'+ref+'"]');
+    if(inp){inp.value=e.target.value;toast('✓ '+ref+' updated');}
+  }
+});
+
+// ================= INIT =================
+renderTopDevcos();
+drawTrendChart();
+drawStatusChart();
+drawIndexComp();
+renderTemplates();
+renderFormulas();
+renderSubmissions();
+loadBuilderSheet();
+loadSubmitSheet();
+loadConsolidatedSheet();
+renderAudit();
+renderUsers();
+</script>
+</body>
+</html>
